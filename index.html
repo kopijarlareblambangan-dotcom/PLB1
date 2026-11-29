@@ -1496,10 +1496,33 @@ function renderPage(page){
 
 /* ---------- Page: Beranda ---------- */
 function pageBeranda(){
-  const totalAktiva = DEMO.neraca.total_aktiva_ini;
-  const shu = DEMO.shu.shu_ini;
-  const simpanan = DEMO.neraca.ekuitas.reduce((s,e)=>s+e.ini,0);
-  const pinjamanTotal = DEMO.pinjaman.filter(p=>p.tahun===2024).reduce((s,p)=>s+p.nilai,0);
+  const thn = new Date().getFullYear();
+  // V3.58: Beranda pakai DATA LIVE dari Buku Besar (bukan DEMO statis) — nominal = transaksi nyata
+  let totalAktiva, shu, simpanan, pinjamanTotal, shuLive, labelAktiva, labelSHU, labelSimpanan, labelChart, subChart;
+  if (IS_LIVE) {
+    const ner = computeNeracaFromBB(null, thn);
+    shuLive = computeSHUFromBB(null, thn);
+    totalAktiva = ner.total_aktiva;
+    simpanan = ner.total_ekuitas;
+    shu = shuLive.shu;
+    pinjamanTotal = pinjamanRowsRaw().filter(p=>Number(p.tahun)===thn).reduce((a,p)=>a+(Number(p.nilai)||0),0);
+    labelAktiva = `Total Aktiva (s/d Des ${thn})`;
+    labelSHU = `SHU Tahun ${thn}`;
+    labelSimpanan = `Total Modal Sendiri (s/d Des ${thn})`;
+    labelChart = `📊 Ringkasan SHU Tahun ${thn}`;
+    subChart = `Pendapatan ${fmtIDR(shuLive.total_pendapatan)} − Beban ${fmtIDR(shuLive.total_beban)} = <strong class="text-success">SHU ${fmtIDR(shu)}</strong> (dari transaksi Buku Besar tahun ${thn}).`;
+  } else {
+    totalAktiva = DEMO.neraca.total_aktiva_ini;
+    shu = DEMO.shu.shu_ini;
+    simpanan = DEMO.neraca.ekuitas.reduce((s,e)=>s+e.ini,0);
+    pinjamanTotal = DEMO.pinjaman.filter(p=>p.tahun===2024).reduce((s,p)=>s+p.nilai,0);
+    shuLive = null;
+    labelAktiva = `Total Aktiva (Jun 2026)`;
+    labelSHU = `SHU Jan–Jun 2026`;
+    labelSimpanan = `Total Modal Sendiri`;
+    labelChart = `📊 Ringkasan Keuangan Semester I 2026`;
+    subChart = `SHU Jan–Jun 2026 naik <strong class="text-success">+45,6%</strong> dibanding periode sama tahun lalu.`;
+  }
   return `
   <section class="page active" id="p-beranda">
     <div class="hero">
@@ -1512,19 +1535,19 @@ function pageBeranda(){
         </div>
         <div class="hero-stats">
           <div class="hero-stat"><div class="num">${anggotaRows().length}</div><div class="lbl">Anggota Sistem</div></div>
-          <div class="hero-stat"><div class="num">${DEMO.profile.jumlah_anggota}</div><div class="lbl">Anggota Terdaftar</div></div>
-          <div class="hero-stat"><div class="num">${fmtIDR(totalAktiva)}</div><div class="lbl">Total Aktiva (Jun 2026)</div></div>
-          <div class="hero-stat"><div class="num">${fmtIDR(shu)}</div><div class="lbl">SHU Jan–Jun 2026</div></div>
-          <div class="hero-stat"><div class="num">${fmtIDR(simpanan)}</div><div class="lbl">Total Modal Sendiri</div></div>
+          <div class="hero-stat"><div class="num">${IS_LIVE ? anggotaRows().length : DEMO.profile.jumlah_anggota}</div><div class="lbl">Anggota Terdaftar</div></div>
+          <div class="hero-stat"><div class="num">${fmtIDR(totalAktiva)}</div><div class="lbl">${labelAktiva}</div></div>
+          <div class="hero-stat"><div class="num">${fmtIDR(shu)}</div><div class="lbl">${labelSHU}</div></div>
+          <div class="hero-stat"><div class="num">${fmtIDR(simpanan)}</div><div class="lbl">${labelSimpanan}</div></div>
         </div>
       </div>
     </div>
     <div class="container" style="padding-top:32px">
       <div class="grid-2">
         <div class="card">
-          <h3>📊 Ringkasan Keuangan Semester I 2026</h3>
+          <h3>${labelChart}</h3>
           <div class="chart-wrap"><canvas id="chartBerandaSHU" height="180"></canvas></div>
-          <p style="font-size:13px;color:var(--muted);margin-top:8px">SHU Jan–Jun 2026 naik <strong class="text-success">+45,6%</strong> dibanding periode sama tahun lalu.</p>
+          <p style="font-size:13px;color:var(--muted);margin-top:8px">${subChart}</p>
         </div>
         <div class="card">
           <h3>📋 Kegiatan Terbaru</h3>
@@ -1800,6 +1823,11 @@ function pageLaporan(){
   const pjPrev = pj.filter(p=>p.tahun===(laporanTahun-1));
   const shuLive = hasBBData ? computeSHUFromBB(laporanBulan, laporanTahun) : null;
   const nrcLive = hasBBData ? computeNeracaFromBB(laporanBulan, laporanTahun) : null;
+  // V3.59: perbandingan dengan tahun sebelumnya (periode sama, tahun-1)
+  const shuPrev = hasBBData ? computeSHUFromBB(laporanBulan, laporanTahun-1) : null;
+  const nrcPrev = hasBBData ? computeNeracaFromBB(laporanBulan, laporanTahun-1) : null;
+  const labelCur  = (laporanBulan ? laporanBulan + " " : "Tahun ") + laporanTahun;
+  const labelPrev = (laporanBulan ? laporanBulan + " " : "Tahun ") + (laporanTahun-1);
   const bbRows = bbAll.filter(b => {
     if (!b.tanggal) return false;
     const d = new Date(b.tanggal);
@@ -1853,26 +1881,26 @@ function pageLaporan(){
       <div class="tab-panel active" id="tab-shu">
         <div class="card">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
-            <h3 style="margin:0">Laporan SHU — ${periodeLabel}</h3>
+            <h3 style="margin:0">Laporan SHU — ${labelPrev} vs ${labelCur}</h3>
             <div style="display:flex;gap:6px">
               <button class="btn btn-ghost btn-sm" onclick="cetakPDF('shu')">🖨 PDF</button>
               <button class="btn btn-ghost btn-sm" onclick="cetakExcel('shu')">📊 Excel</button>
             </div>
           </div>
-          ${shuLive ? renderSHULive(shuLive, periodeLabel) : renderSHUDemo(shu)}
+          ${shuLive ? renderSHULive(shuLive, shuPrev, labelCur, labelPrev) : renderSHUDemo(shu)}
         </div>
       </div>
 
       <div class="tab-panel" id="tab-neraca">
         <div class="card">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
-            <h3 style="margin:0">Neraca — s/d ${periodeLabel}</h3>
+            <h3 style="margin:0">Neraca — ${labelPrev} vs ${labelCur} (saldo s/d akhir periode)</h3>
             <div style="display:flex;gap:6px">
               <button class="btn btn-ghost btn-sm" onclick="cetakPDF('neraca')">🖨 PDF</button>
               <button class="btn btn-ghost btn-sm" onclick="cetakExcel('neraca')">📊 Excel</button>
             </div>
           </div>
-          ${nrcLive ? renderNeracaLive(nrcLive, periodeLabel) : renderNeracaDemo(nrc)}
+          ${nrcLive ? renderNeracaLive(nrcLive, nrcPrev, labelCur, labelPrev) : renderNeracaDemo(nrc)}
         </div>
       </div>
 
@@ -1924,8 +1952,8 @@ function pageLaporan(){
 
       <div class="tab-panel" id="tab-grafik">
         <div class="grid-2">
-          <div class="card"><h3>SHU: 2025 vs 2026</h3><div class="chart-wrap"><canvas id="chartSHU" height="200"></canvas></div></div>
-          <div class="card"><h3>Komposisi Pendapatan 2026</h3><div class="chart-wrap"><canvas id="chartPendapatan" height="200"></canvas></div></div>
+          <div class="card"><h3>SHU: ${laporanTahun-1} vs ${laporanTahun}</h3><div class="chart-wrap"><canvas id="chartSHU" height="200"></canvas></div></div>
+          <div class="card"><h3>Komposisi Pendapatan ${laporanTahun}</h3><div class="chart-wrap"><canvas id="chartPendapatan" height="200"></canvas></div></div>
           <div class="card"><h3>Pinjaman per Kategori (${laporanTahun})</h3><div class="chart-wrap"><canvas id="chartPinjaman" height="200"></canvas></div></div>
           <div class="card"><h3>Tren Pinjaman Bulanan ${laporanTahun}</h3><div class="chart-wrap"><canvas id="chartTrenPinjaman" height="200"></canvas></div></div>
         </div>
@@ -4458,7 +4486,7 @@ async function cleanupOldChat(){
 function pageChatAnggota(){
   if (!canManageChat()) return pageGate("Chat Anggota","Halaman ini khusus untuk <b>Admin &amp; Bendahara</b>.");
   return `<section class="page active">
-    <h2><span class="chat-ic"></span> Chat Anggota <span style="font-size:11px;color:var(--muted);font-weight:400;border:1px solid var(--border);border-radius:6px;padding:1px 6px;margin-left:6px">v3.57</span></h2>
+    <h2><span class="chat-ic"></span> Chat Anggota <span style="font-size:11px;color:var(--muted);font-weight:400;border:1px solid var(--border);border-radius:6px;padding:1px 6px;margin-left:6px">v3.59</span></h2>
     <div class="ca-wrap" id="caWrap">
       <div class="ca-list-col">
         <div class="ca-member-bar">
@@ -4575,15 +4603,25 @@ function renderCharts(){
   if (typeof Chart === "undefined") return;
   const shu = DEMO.shu;
 
-  // Beranda SHU comparison
+  // Beranda SHU — V3.58: live (tahun berjalan) atau DEMO (lalu vs ini)
   if ($("chartBerandaSHU")){
-    chartInstances.bShu = new Chart($("chartBerandaSHU"), {
-      type:"bar",
-      data:{ labels:["Pendapatan","Beban","SHU"], datasets:[
+    let datasets, yFmt;
+    if (IS_LIVE) {
+      const thn = new Date().getFullYear();
+      const sl = computeSHUFromBB(null, thn);
+      datasets = [{label:`Tahun ${thn}`, data:[sl.total_pendapatan, Math.abs(sl.total_beban), sl.shu], backgroundColor:"#1e3a8a"}];
+      yFmt = v=>"Rp "+(Math.abs(v)/1000000).toFixed(0)+"jt";
+    } else {
+      datasets = [
         {label:"Jan–Jun 2025", data:[shu.total_pendapatan_lalu, Math.abs(shu.total_beban_lalu), shu.shu_lalu], backgroundColor:"#94a3b8"},
         {label:"Jan–Jun 2026", data:[shu.total_pendapatan_ini, Math.abs(shu.total_beban_ini), shu.shu_ini], backgroundColor:"#1e3a8a"}
-      ]},
-      options:{ responsive:true, plugins:{ legend:{position:"bottom"} }, scales:{ y:{ ticks:{ callback:v=>"Rp "+(v/1000000).toFixed(0)+"jt" } } } }
+      ];
+      yFmt = v=>"Rp "+(v/1000000).toFixed(0)+"jt";
+    }
+    chartInstances.bShu = new Chart($("chartBerandaSHU"), {
+      type:"bar",
+      data:{ labels:["Pendapatan","Beban","SHU"], datasets },
+      options:{ responsive:true, plugins:{ legend:{position:"bottom"} }, scales:{ y:{ ticks:{ callback:yFmt } } } }
     });
   }
 
@@ -4605,22 +4643,42 @@ function renderCharts(){
     const ti=$("usahaTotalInfo"); if(ti) ti.innerHTML = ud.items.length ? "Total Pendapatan: <strong>"+fmtIDR(ud.total)+"</strong> &middot; "+ud.items.length+" kategori &middot; 100%" : '<span style="color:var(--muted">'+ud.src+'</span>';
   }
 
-  // Laporan: SHU bar
+  // Laporan: SHU bar — V3.59 live (laporanTahun-1 vs laporanTahun) atau DEMO
   if ($("chartSHU")){
-    chartInstances.shu = new Chart($("chartSHU"), {
-      type:"bar",
-      data:{ labels:["Pendapatan","Beban","SHU Bersih"], datasets:[
+    let shuSets;
+    if (IS_LIVE && liveBukuBesar.length){
+      const sc = computeSHUFromBB(laporanBulan, laporanTahun);
+      const sp = computeSHUFromBB(laporanBulan, laporanTahun-1);
+      shuSets = [
+        {label:String(laporanTahun-1), data:[sp.total_pendapatan, Math.abs(sp.total_beban), sp.shu], backgroundColor:"#94a3b8"},
+        {label:String(laporanTahun), data:[sc.total_pendapatan, Math.abs(sc.total_beban), sc.shu], backgroundColor:"#1e3a8a"}
+      ];
+    } else {
+      shuSets = [
         {label:"2025", data:[shu.total_pendapatan_lalu, Math.abs(shu.total_beban_lalu), shu.shu_lalu], backgroundColor:"#94a3b8"},
         {label:"2026", data:[shu.total_pendapatan_ini, Math.abs(shu.total_beban_ini), shu.shu_ini], backgroundColor:"#1e3a8a"}
-      ]},
-      options:{ responsive:true, plugins:{legend:{position:"bottom"}}, scales:{y:{ticks:{callback:v=>"Rp "+(v/1000000).toFixed(0)+"jt"}}} }
+      ];
+    }
+    chartInstances.shu = new Chart($("chartSHU"), {
+      type:"bar",
+      data:{ labels:["Pendapatan","Beban","SHU Bersih"], datasets:shuSets },
+      options:{ responsive:true, plugins:{legend:{position:"bottom"}}, scales:{y:{ticks:{callback:v=>"Rp "+(Math.abs(v)/1000000).toFixed(0)+"jt"}}} }
     });
   }
-  // Pendapatan pie
+  // Pendapatan pie — V3.59 live (tahun terpilih) atau DEMO
   if ($("chartPendapatan")){
+    let pdLabels, pdData;
+    if (IS_LIVE && liveBukuBesar.length){
+      const sc = computeSHUFromBB(laporanBulan, laporanTahun);
+      pdLabels = sc.pendapatan.map(p=>p.uraian.replace("Pendapatan ",""));
+      pdData = sc.pendapatan.map(p=>p.nilai);
+    } else {
+      pdLabels = shu.pendapatan.map(p=>p.uraian.replace("Pendapatan ",""));
+      pdData = shu.pendapatan.map(p=>p.tahun_ini);
+    }
     chartInstances.pend = new Chart($("chartPendapatan"), {
       type:"pie",
-      data:{ labels: shu.pendapatan.map(p=>p.uraian.replace("Pendapatan ","")), datasets:[{data:shu.pendapatan.map(p=>p.tahun_ini), backgroundColor:["#1e3a8a","#2563eb","#0891b2","#16a34a","#facc15","#f59e0b","#dc2626","#7c3aed"]}] },
+      data:{ labels:pdLabels, datasets:[{data:pdData, backgroundColor:["#1e3a8a","#2563eb","#0891b2","#16a34a","#facc15","#f59e0b","#dc2626","#7c3aed"]}] },
       options:{ responsive:true, plugins:{legend:{position:"right", labels:{boxWidth:10, font:{size:10}}}} }
     });
   }
@@ -5030,17 +5088,29 @@ function computeNeracaFromBB(bulan, tahun){
 }
 
 /* --- Render SHU live (periode terpilih) --- */
-function renderSHULive(s, label){
+function renderSHULive(sc, sp, labelCur, labelPrev){
+  // V3.59: union akun by uraian antara tahun ini & tahun lalu → perbandingan
+  const union = (cur, prev) => {
+    const names = [...new Set([...prev.map(p=>p.uraian), ...cur.map(c=>c.uraian)])];
+    return names.map(n => ({ uraian:n, lalu: prev.find(p=>p.uraian===n)?.nilai||0, ini: cur.find(c=>c.uraian===n)?.nilai||0 }));
+  };
+  const pend = union(sc.pendapatan, sp.pendapatan);
+  const beb  = union(sc.beban, sp.beban);
+  const cell = (lalu, ini, beban=false) => {
+    const d = ini - lalu;
+    const cls = beban ? (d>=0?"text-danger":"text-success") : (d>=0?"text-success":"text-danger");
+    return `<td class="num">${fmtIDR(lalu)}</td><td class="num">${fmtIDR(ini)}</td><td class="num ${cls}">${d>=0?"+":""}${fmtIDR(d)}</td>`;
+  };
   return `<div class="table-wrap"><table class="table-fin">
-    <thead><tr><th>No</th><th>Uraian</th><th class="num">Nilai (Rp)</th></tr></thead>
+    <thead><tr><th>No</th><th>Uraian</th><th class="num">${escapeHtml(labelPrev)}</th><th class="num">${escapeHtml(labelCur)}</th><th class="num">Selisih</th></tr></thead>
     <tbody>
-      <tr><td colspan="3" style="background:#dbeafe;font-weight:700">PENDAPATAN</td></tr>
-      ${s.pendapatan.length ? s.pendapatan.map((p,i)=>`<tr><td>${i+1}</td><td>${escapeHtml(p.uraian)}</td><td class="num">${fmtIDR(p.nilai)}</td></tr>`).join("") : `<tr><td colspan="3" style="text-align:center;color:var(--muted)">Tidak ada pendapatan</td></tr>`}
-      <tr style="font-weight:700;background:#fef3c7"><td colspan="2">JUMLAH PENDAPATAN</td><td class="num">${fmtIDR(s.total_pendapatan)}</td></tr>
-      <tr><td colspan="3" style="background:#fee2e2;font-weight:700;color:#991b1b">BEBAN OPERASIONAL</td></tr>
-      ${s.beban.length ? s.beban.map((b,i)=>`<tr><td>${i+1}</td><td>${escapeHtml(b.uraian)}</td><td class="num">${fmtIDR(b.nilai)}</td></tr>`).join("") : `<tr><td colspan="3" style="text-align:center;color:var(--muted)">Tidak ada beban</td></tr>`}
-      <tr style="font-weight:700;background:#fef3c7"><td colspan="2">JUMLAH BEBAN</td><td class="num">${fmtIDR(s.total_beban)}</td></tr>
-      <tr style="font-weight:700;background:var(--primary);color:#fff"><td colspan="2">SISA HASIL USAHA (SHU)</td><td class="num">${fmtIDR(s.shu)}</td></tr>
+      <tr><td colspan="5" style="background:#dbeafe;font-weight:700;color:var(--primary-dark)">PENDAPATAN</td></tr>
+      ${pend.length ? pend.map((p,i)=>`<tr><td>${i+1}</td><td>${escapeHtml(p.uraian)}</td>${cell(p.lalu,p.ini)}</tr>`).join("") : `<tr><td colspan="5" style="text-align:center;color:var(--muted)">Tidak ada pendapatan</td></tr>`}
+      <tr style="font-weight:700;background:#fef3c7"><td colspan="2">JUMLAH PENDAPATAN</td>${cell(sp.total_pendapatan,sc.total_pendapatan)}</tr>
+      <tr><td colspan="5" style="background:#fee2e2;font-weight:700;color:#991b1b">BEBAN OPERASIONAL</td></tr>
+      ${beb.length ? beb.map((b,i)=>`<tr><td>${i+1}</td><td>${escapeHtml(b.uraian)}</td>${cell(b.lalu,b.ini,true)}</tr>`).join("") : `<tr><td colspan="5" style="text-align:center;color:var(--muted)">Tidak ada beban</td></tr>`}
+      <tr style="font-weight:700;background:#fef3c7"><td colspan="2">JUMLAH BEBAN</td>${cell(sp.total_beban,sc.total_beban,true)}</tr>
+      <tr style="font-weight:700;background:var(--primary);color:#fff"><td colspan="2">SISA HASIL USAHA (SHU)</td>${cell(sp.shu,sc.shu)}</tr>
     </tbody></table></div>`;
 }
 
@@ -5061,19 +5131,36 @@ function renderSHUDemo(shu){
 }
 
 /* --- Render Neraca live --- */
-function renderNeracaLive(n, label){
+function renderNeracaLive(nc, np, labelCur, labelPrev){
+  // V3.59: perbandingan saldo s/d akhir periode — tahun lalu vs tahun ini
+  const union = (cur, prev) => {
+    const names = [...new Set([...prev.map(p=>p.uraian), ...cur.map(c=>c.uraian)])];
+    return names.map(n => ({ uraian:n, lalu: prev.find(p=>p.uraian===n)?.nilai||0, ini: cur.find(c=>c.uraian===n)?.nilai||0 }));
+  };
+  const al = union(nc.aktiva_lancar, np.aktiva_lancar);
+  const kj = union(nc.kewajiban_jp, np.kewajiban_jp);
+  const ek = union(nc.ekuitas, np.ekuitas);
+  const m1 = Math.max(al.length, kj.length);
+  let rows1 = "";
+  for(let i=0;i<m1;i++){
+    const a=al[i], k=kj[i];
+    rows1 += `<tr><td>${a?i+1:""}</td><td>${a?a.uraian:""}</td><td class="num">${a?fmtIDR(a.lalu):""}</td><td class="num">${a?fmtIDR(a.ini):""}</td><td style="background:var(--primary-dark)"></td><td>${k?i+1:""}</td><td>${k?k.uraian:""}</td><td class="num">${k?fmtIDR(k.lalu):""}</td><td class="num">${k?fmtIDR(k.ini):""}</td></tr>`;
+  }
+  let rows2 = "";
+  for(let i=0;i<ek.length;i++){
+    const e=ek[i];
+    rows2 += `<tr><td></td><td></td><td class="num"></td><td class="num"></td><td style="background:var(--primary-dark)"></td><td>${i+1}</td><td>${escapeHtml(e.uraian)}</td><td class="num">${fmtIDR(e.lalu)}</td><td class="num">${fmtIDR(e.ini)}</td></tr>`;
+  }
   return `<div class="table-wrap"><table class="table-fin">
-    <thead><tr><th>No</th><th>AKTIVA</th><th class="num">Saldo</th><th style="width:8px;background:var(--primary-dark)"></th><th>No</th><th>KEWAJIBAN &amp; EKUITAS</th><th class="num">Saldo</th></tr></thead>
+    <thead><tr><th>No</th><th>AKTIVA</th><th class="num">${escapeHtml(labelPrev)}</th><th class="num">${escapeHtml(labelCur)}</th><th style="width:8px;background:var(--primary-dark)"></th><th>No</th><th>KEWAJIBAN &amp; EKUITAS</th><th class="num">${escapeHtml(labelPrev)}</th><th class="num">${escapeHtml(labelCur)}</th></tr></thead>
     <tbody>
-      <tr><td colspan="3" style="background:#dbeafe;font-weight:700">AKTIVA LANCAR</td><td style="background:var(--primary-dark)"></td><td colspan="3" style="background:#fee2e2;font-weight:700">KEWAJIBAN</td></tr>
-      ${(() => { const a=n.aktiva_lancar, k=n.kewajiban_jp, m=Math.max(a.length,k.length); let h="";
-        for(let i=0;i<m;i++){ const x=a[i], y=k[i]; h+=`<tr><td>${x?i+1:""}</td><td>${x?x.uraian:""}</td><td class="num">${x?fmtIDR(x.nilai):""}</td><td style="background:var(--primary-dark)"></td><td>${y?i+1:""}</td><td>${y?y.uraian:""}</td><td class="num">${y?fmtIDR(y.nilai):""}</td></tr>`; }
-        h+=`<tr style="font-weight:700;background:#fef3c7"><td colspan="2">Jml Aktiva Lancar</td><td class="num">${fmtIDR(n.total_aktiva)}</td><td style="background:var(--primary-dark)"></td><td colspan="1">Jml Kewajiban</td><td class="num">${fmtIDR(n.total_kewajiban)}</td></tr>`;
-        return h; })()}
-      <tr><td colspan="3" style="background:#dcfce7;font-weight:700">&nbsp;</td><td style="background:var(--primary-dark)"></td><td colspan="3" style="background:#dcfce7;font-weight:700">EKUITAS</td></tr>
-      ${n.ekuitas.map((e,i)=>`<tr><td></td><td></td><td class="num"></td><td style="background:var(--primary-dark)"></td><td>${i+1}</td><td>${escapeHtml(e.uraian)}</td><td class="num">${fmtIDR(e.nilai)}</td></tr>`).join("")}
-      <tr style="font-weight:700;background:#fef3c7"><td colspan="3"></td><td style="background:var(--primary-dark)"></td><td colspan="1">Jml Ekuitas</td><td class="num">${fmtIDR(n.total_ekuitas)}</td></tr>
-      <tr style="font-weight:700;background:var(--primary);color:#fff"><td colspan="2">TOTAL AKTIVA</td><td class="num">${fmtIDR(n.total_aktiva)}</td><td style="background:var(--primary-dark)"></td><td colspan="1">TOTAL KEWAJIBAN + EKUITAS</td><td class="num">${fmtIDR(n.total_kewajiban+n.total_ekuitas)}</td></tr>
+      <tr><td colspan="4" style="background:#dbeafe;font-weight:700">AKTIVA LANCAR</td><td style="background:var(--primary-dark)"></td><td colspan="4" style="background:#fee2e2;font-weight:700">KEWAJIBAN</td></tr>
+      ${rows1}
+      <tr style="font-weight:700;background:#fef3c7"><td colspan="2">Jml Aktiva Lancar</td><td class="num">${fmtIDR(np.total_aktiva)}</td><td class="num">${fmtIDR(nc.total_aktiva)}</td><td style="background:var(--primary-dark)"></td><td colspan="2">Jml Kewajiban</td><td class="num">${fmtIDR(np.total_kewajiban)}</td><td class="num">${fmtIDR(nc.total_kewajiban)}</td></tr>
+      <tr><td colspan="4" style="background:#dcfce7;font-weight:700">&nbsp;</td><td style="background:var(--primary-dark)"></td><td colspan="4" style="background:#dcfce7;font-weight:700">EKUITAS</td></tr>
+      ${rows2}
+      <tr style="font-weight:700;background:#fef3c7"><td colspan="4"></td><td style="background:var(--primary-dark)"></td><td colspan="2">Jml Ekuitas</td><td class="num">${fmtIDR(np.total_ekuitas)}</td><td class="num">${fmtIDR(nc.total_ekuitas)}</td></tr>
+      <tr style="font-weight:700;background:var(--primary);color:#fff"><td colspan="2">TOTAL AKTIVA</td><td class="num">${fmtIDR(np.total_aktiva)}</td><td class="num">${fmtIDR(nc.total_aktiva)}</td><td style="background:var(--primary-dark)"></td><td colspan="2">TOTAL KEWAJIBAN + EKUITAS</td><td class="num">${fmtIDR(np.total_kewajiban+np.total_ekuitas)}</td><td class="num">${fmtIDR(nc.total_kewajiban+nc.total_ekuitas)}</td></tr>
     </tbody></table></div>`;
 }
 
