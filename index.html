@@ -816,36 +816,73 @@ html[data-dark] #cmdk input{background:#162036;border-color:#3a4f78;color:#f1f5f
   </div>
 </div>
 
-<!-- Lupa Sandi Modal (Email / OTP WhatsApp) -->
+<!-- Lupa Sandi Modal (Email) — V3.60.2: jalur WA dihapus -->
 <div class="modal-overlay" id="lupaSandiModal">
   <div class="modal" style="max-width:440px">
     <div class="modal-header"><h3>🔑 Lupa Kata Sandi</h3><button class="modal-close" onclick="closeLupaSandi()">&times;</button></div>
     <div class="modal-body">
-      <p style="font-size:13px;color:var(--muted);margin-bottom:12px">Pilih metode reset kata sandi:</p>
-      <div style="display:flex;gap:8px;margin-bottom:14px">
-        <button class="btn btn-primary btn-sm" style="flex:1" onclick="lupaSandiMethod('email')">📧 Via Email</button>
-        <button class="btn btn-ghost btn-sm" style="flex:1" onclick="lupaSandiMethod('wa')">📱 Via WhatsApp</button>
-      </div>
-      <div id="lsEmailBox">
-        <div class="form-group"><label>Email akun Anda</label><input type="email" id="lsEmail" placeholder="email@contoh.com"></div>
-        <button class="btn btn-primary" style="width:100%" onclick="kirimEmailReset()">Kirim Tautan Reset</button>
-      </div>
-      <div id="lsWaBox" style="display:none">
-        <div class="form-group"><label>Nomor WhatsApp terdaftar</label><input type="tel" id="lsPhone" placeholder="contoh: 0812xxxxxxx"></div>
-        <button class="btn btn-primary" style="width:100%" onclick="kirimOtpWa()">Kirim Kode OTP</button>
-        <div id="lsOtpBox" style="display:none;margin-top:10px">
-          <div class="form-group"><label>Kode OTP (6 digit)</label><input type="text" id="lsOtp" placeholder="123456" maxlength="6" inputmode="numeric"></div>
-          <button class="btn btn-success" style="width:100%" onclick="verifikasiOtpWa()">Verifikasi &amp; Kirim Tautan Reset</button>
-        </div>
-      </div>
+      <p style="font-size:13px;color:var(--muted);margin-bottom:12px">Tautan reset kata sandi akan dikirim ke email akun Anda.</p>
+      <div class="form-group"><label>Email akun Anda</label><input type="email" id="lsEmail" placeholder="email@contoh.com"></div>
+      <button class="btn btn-primary" style="width:100%" onclick="kirimEmailReset()">Kirim Tautan Reset</button>
       <div id="lsError" style="margin-top:10px;font-size:13px"></div>
-      <p style="font-size:11px;color:var(--muted);margin-top:10px">OTP WhatsApp memerlukan Edge Function <code>send-wa-otp</code> + gateway WA (mis. Fonnte). Jika belum aktif, gunakan <strong>Via Email</strong>.</p>
+      <p style="font-size:11px;color:var(--muted);margin-top:10px">Cek folder <strong>Spam/Junk</strong> bila email tidak masuk dalam 1–2 menit.</p>
     </div>
   </div>
 </div>
 <!-- Lightbox foto kegiatan -->
 <div id="lightbox" onclick="closeLightbox()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:300;align-items:center;justify-content:center;cursor:zoom-out"><img id="lightboxImg" style="max-width:92%;max-height:92%;border-radius:8px"></div>
 
+<!-- Pengaturan AI Gemini Modal (V3.60.2) -->
+<style>
+.ai-result-card{background:linear-gradient(135deg,#f0f9ff,#eef2ff);border:1px solid #c7d2fe;border-radius:10px;padding:16px 18px;font-size:14px;line-height:1.7;color:#1e293b}
+.ai-result-card h4{color:#1e3a8a;border-bottom:2px solid #c7d2fe;padding-bottom:4px;margin:14px 0 6px}
+.ai-result-card h5{color:#3730a3;margin:10px 0 4px}
+.ai-result-card ul,.ai-result-card ol{margin:6px 0 6px 20px}
+.ai-result-card li{margin:3px 0}
+.ai-result-card pre{margin:8px 0}
+.ai-result-card strong{color:#0f172a}
+.ai-result-card p{margin:6px 0}
+.ai-spinner{display:inline-block;width:14px;height:14px;border:2px solid var(--muted);border-top-color:var(--primary);border-radius:50%;animation:ai-spin 1s linear infinite;vertical-align:middle}
+@keyframes ai-spin{to{transform:rotate(360deg)}}
+</style>
+<div class="modal-overlay" id="aiSettingsModal">
+  <div class="modal" style="max-width:520px">
+    <div class="modal-header"><h3>🤖 Pengaturan AI Gemini</h3><button class="modal-close" onclick="closeAiSettings()">&times;</button></div>
+    <div class="modal-body">
+      <p style="font-size:13px;color:var(--muted);margin-bottom:12px">Evaluasi AI laporan keuangan memakai Google Gemini. API key disimpan <strong>lokal di browser ini</strong> (tidak dikirim ke server koperasi).</p>
+      <div class="form-group">
+        <label>Model Gemini</label>
+        <select id="aiModel" onchange="document.getElementById('aiModelLabel').textContent=this.options[this.selectedIndex].text">
+          <option value="gemini-2.5-pro">Gemini 2.5 Pro (paling akurat)</option>
+          <option value="gemini-2.5-flash">Gemini 2.5 Flash (cepat &amp; akurat — default)</option>
+          <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash-Lite (paling ringan)</option>
+          <option value="gemini-2.0-flash">Gemini 2.0 Flash</option>
+          <option value="gemini-2.0-flash-lite">Gemini 2.0 Flash-Lite</option>
+          <option value="gemini-1.5-pro">Gemini 1.5 Pro</option>
+          <option value="gemini-1.5-flash">Gemini 1.5 Flash</option>
+          <option value="gemini-1.5-flash-8b">Gemini 1.5 Flash-8B</option>
+        </select>
+        <small id="aiModelLabel" style="color:var(--muted);display:block;margin-top:4px"></small>
+      </div>
+      <div class="form-group">
+        <label>API Key Gemini</label>
+        <div style="display:flex;gap:6px">
+          <input type="password" id="aiKey" placeholder="AIza…" style="flex:1">
+          <button class="btn btn-ghost btn-sm" onclick="(function(b){const k=document.getElementById('aiKey');k.type=k.type==='password'?'text':'password';b.textContent=k.type==='text'?'🙈':'👁';})(this)">👁</button>
+        </div>
+        <small style="color:var(--muted);display:block;margin-top:4px">Dapatkan gratis di <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio → API Key</a>.</small>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
+        <button class="btn btn-primary" onclick="saveAiSettings()">💾 Simpan</button>
+        <button class="btn btn-ghost" id="aiTestBtn" onclick="testGemini()">Test Koneksi</button>
+        <button class="btn btn-ghost" onclick="closeAiSettings()">Tutup</button>
+      </div>
+      <div style="margin-top:14px;padding:12px;background:var(--light);border-radius:8px;font-size:12px;color:var(--muted);line-height:1.6">
+        <b>Cara pakai:</b> 1) Buat API key gratis di Google AI Studio. 2) Pilih model (default <b>2.5 Flash</b> — cepat &amp; murah). 3) Simpan. 4) Buka menu <b>Beranda</b> atau <b>Laporan</b>, klik tombol <b>🤖 Evaluasi AI Gemini</b>. Kuota gratis Generative Language API sudah cukup untuk evaluasi berkala.
+      </div>
+    </div>
+  </div>
+</div>
 <!-- Anggota Modal (Admin/Bendahara CRUD) -->
 <div class="modal-overlay" id="anggotaModal">
   <div class="modal" style="max-width:560px">
@@ -1501,6 +1538,59 @@ function renderPage(page){
 }
 
 /* ---------- Page: Beranda ---------- */
+/* ===== V3.60.2: Widget Detail Evaluasi Laporan Keuangan di Dashboard ===== */
+function renderDashboardEvaluasi(){
+  const rows=lapKeuRows().slice().sort((a,b)=>a.tahun-b.tahun);
+  if(!rows.length) return "";
+  const latest=rows[rows.length-1];
+  const pct=(c,p)=>p?((c-p)/p*100):null;
+  const margin=(s,pend)=>pend?(s/pend*100):null;
+  const derLast=latest.ekuitas?(latest.kewajiban/latest.ekuitas):null;
+  const marLast=margin(Number(latest.shu_bersih)||0,Number(latest.pendapatan)||0);
+  const verdict=derLast==null?{t:"Data belum lengkap",c:"var(--muted)"}:derLast<0.35?{t:"SEHAT",c:"var(--success)"}:derLast<0.6?{t:"CUKUP SEHAT",c:"#f59e0b"}:{t:"PERLU DIWASPADAI",c:"var(--danger)"};
+  const prevSHU=rows.length>1?Number(rows[rows.length-2].shu_bersih)||0:null;
+  const dSHU=pct(Number(latest.shu_bersih)||0,prevSHU);
+  const last3=rows.slice(-3);
+  return `
+      <h3 class="section-title" style="margin-top:32px">📊 Detail Evaluasi Laporan Keuangan (Tahunan)</h3>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+          <h3 style="margin:0">Tren ${rows[0].tahun}–${latest.tahun} (${rows.length} tahun)</h3>
+          <span style="background:${verdict.c};color:#fff;padding:4px 12px;border-radius:20px;font-size:12px;font-weight:700;letter-spacing:.3px">${verdict.t}</span>
+        </div>
+        <div class="table-wrap"><table class="table-fin">
+          <thead><tr><th>Tahun</th><th class="num">Total Aktiva</th><th class="num">Δ%</th><th class="num">SHU Bersih</th><th class="num">Δ%</th><th class="num">DER</th><th class="num">Margin SHU</th></tr></thead>
+          <tbody>
+          ${last3.map(r=>{
+            const idx=rows.indexOf(r); const p=idx>0?rows[idx-1]:null;
+            const dA=pct(Number(r.total_aktiva)||0,p?Number(p.total_aktiva)||0:null);
+            const dS=pct(Number(r.shu_bersih)||0,p?Number(p.shu_bersih)||0:null);
+            const der=r.ekuitas?(r.kewajiban/r.ekuitas):null;
+            const mar=margin(Number(r.shu_bersih)||0,Number(r.pendapatan)||0);
+            return `<tr>
+              <td><strong>${r.tahun}</strong></td>
+              <td class="num">${fmtIDR(r.total_aktiva||0)}</td>
+              <td class="num ${dA==null?'':(dA>=0?'text-success':'text-danger')}">${dA==null?'—':(dA>=0?'+':'')+dA.toFixed(1)+'%'}</td>
+              <td class="num"><strong>${fmtIDR(r.shu_bersih||0)}</strong></td>
+              <td class="num ${dS==null?'':(dS>=0?'text-success':'text-danger')}">${dS==null?'—':(dS>=0?'+':'')+dS.toFixed(1)+'%'}</td>
+              <td class="num">${der==null?'—':der.toFixed(2)+'×'}</td>
+              <td class="num">${mar==null?'—':mar.toFixed(1)+'%'}</td>
+            </tr>`;
+          }).join("")}
+          </tbody>
+        </table></div>
+        <p style="font-size:13px;color:var(--muted);margin-top:10px;line-height:1.6">
+          Tahun terbaru <strong>${latest.tahun}</strong>: DER <strong>${derLast==null?'—':derLast.toFixed(2)+'×'}</strong> (${verdict.t.toLowerCase()}), margin SHU <strong>${marLast==null?'—':marLast.toFixed(1)+'%'}</strong>${dSHU==null?'':', SHU '+(dSHU>=0?'naik':'turun')+' '+Math.abs(dSHU).toFixed(1)+'% YoY'}.
+        </p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+          <button class="btn btn-primary btn-sm" onclick="gotoLaporanEvaluasi()">Lihat Detail Lengkap →</button>
+          <button class="btn btn-blue btn-sm" onclick="evaluasiGeminiLapKeu('dashAiOut', this)">🤖 Evaluasi AI Gemini</button>
+          <button class="btn btn-ghost btn-sm" onclick="openAiSettings()">⚙️ Pengaturan AI</button>
+        </div>
+        <div id="dashAiOut" style="margin-top:12px;display:none"></div>
+      </div>`;
+}
+function gotoLaporanEvaluasi(){ nav("laporan"); setTimeout(()=>{ const b=document.querySelector('[onclick*="tab-evaluasi"]'); if(b) b.click(); },80); }
 function pageBeranda(){
   const thn = new Date().getFullYear();
   // V3.58: Beranda pakai DATA LIVE dari Buku Besar (bukan DEMO statis) — nominal = transaksi nyata
@@ -1567,6 +1657,7 @@ function pageBeranda(){
           <button class="btn btn-blue btn-sm" style="margin-top:12px" onclick="nav('kegiatan')">Lihat semua kegiatan →</button>
         </div>
       </div>
+      ${renderDashboardEvaluasi()}
       <h3 class="section-title" style="margin-top:32px">Unit Usaha Koperasi</h3>
       <div class="card-grid">
         ${DEMO.usaha.map(u => `
@@ -1891,10 +1982,12 @@ function pageLaporan(){
             <div style="display:flex;gap:6px">
               <button class="btn btn-ghost btn-sm" onclick="cetakPDF('shu')">🖨 PDF</button>
               <button class="btn btn-ghost btn-sm" onclick="cetakExcel('shu')">📊 Excel</button>
+              <button class="btn btn-primary btn-sm" onclick="evaluasiGeminiSHU('shuAiOut', this)">🤖 AI</button>
             </div>
           </div>
           ${shuLive ? renderSHULive(shuLive, shuPrev, labelCur, labelPrev) : renderSHUDemo(shu)}
         </div>
+        <div id="shuAiOut" style="margin-top:12px;display:none"></div>
       </div>
 
       <div class="tab-panel" id="tab-neraca">
@@ -1904,10 +1997,12 @@ function pageLaporan(){
             <div style="display:flex;gap:6px">
               <button class="btn btn-ghost btn-sm" onclick="cetakPDF('neraca')">🖨 PDF</button>
               <button class="btn btn-ghost btn-sm" onclick="cetakExcel('neraca')">📊 Excel</button>
+              <button class="btn btn-primary btn-sm" onclick="evaluasiGeminiNeraca('neracaAiOut', this)">🤖 AI</button>
             </div>
           </div>
           ${nrcLive ? renderNeracaLive(nrcLive, nrcPrev, labelCur, labelPrev) : renderNeracaDemo(nrc)}
         </div>
+        <div id="neracaAiOut" style="margin-top:12px;display:none"></div>
       </div>
 
       <div class="tab-panel" id="tab-bb">
@@ -2582,15 +2677,9 @@ document.addEventListener("click", (e)=>{
   if(p && p.style.display==="block" && !p.contains(e.target) && e.target && e.target.id!=="themeBtn") p.style.display="none";
 });
 
-/* --- #3 Lupa Sandi: Email vs OTP WhatsApp --- */
-function openLupaSandi(){ const m=$("lupaSandiModal"); if(m) m.classList.add("show"); lupaSandiMethod("email"); }
+/* --- #3 Lupa Sandi: Via Email (V3.60.2 — jalur WA/Edge Function dihapus) --- */
+function openLupaSandi(){ const m=$("lupaSandiModal"); if(m){ m.classList.add("show"); const err=$("lsError"); if(err){ err.textContent=""; err.style.color="var(--muted)"; } } }
 function closeLupaSandi(){ const m=$("lupaSandiModal"); if(m) m.classList.remove("show"); }
-function lupaSandiMethod(m){
-  ["lsEmailBox","lsWaBox"].forEach(id=>{ const e=$(id); if(e) e.style.display="none"; });
-  const box=$(m==="wa"?"lsWaBox":"lsEmailBox"); if(box) box.style.display="block";
-  const err=$("lsError"); if(err){ err.textContent=""; err.style.color="var(--muted)"; }
-  const btnE=$("lsBtnEmail"), btnW=$("lsBtnWa");
-}
 async function kirimEmailReset(){
   let email = (($("lsEmail")||{}).value||($("loginEmail")||{}).value||"").trim().toLowerCase();
   if (!email){ toast("Isi email.","error"); return; }
@@ -2603,45 +2692,7 @@ async function kirimEmailReset(){
     toast("Email reset terkirim.","success");
   } catch(e){ if (err){ err.style.color="var(--danger)"; err.textContent="Gagal: "+(e.message||e); } }
 }
-async function kirimOtpWa(){
-  let phone = (($("lsPhone")||{}).value||"").trim();
-  if (!phone){ toast("Isi nomor WhatsApp.","error"); return; }
-  if (!IS_LIVE||!sb){ toast("OTP WA hanya di mode LIVE (butuh Edge Function).","info"); return; }
-  const err=$("lsError");
-  if (err){ err.style.color="var(--muted)"; err.textContent="Mengirim OTP..."; }
-  try {
-    const { data, error } = await sb.functions.invoke("send-wa-otp", { body: { phone } });
-    if (error) throw error;
-    if (err){ err.style.color="var(--success)"; err.textContent="OTP dikirim ke "+phone+". Berlaku 5 menit."; }
-    const box=$("lsOtpBox"); if(box) box.style.display="block";
-    toast("OTP WhatsApp terkirim.","success");
-  } catch(e){
-    if (err){ err.style.color="var(--danger)"; err.textContent="OTP WA belum aktif ("+(e.message||e)+"). Gunakan Via Email."; }
-    toast("OTP WA belum aktif (Edge Function belum di-deploy).","error");
-  }
-}
-async function verifikasiOtpWa(){
-  const phone = (($("lsPhone")||{}).value||"");
-  const otp = (($("lsOtp")||{}).value||"").trim();
-  if (!otp){ toast("Masukkan OTP.","error"); return; }
-  const err=$("lsError");
-  if (err){ err.style.color="var(--muted)"; err.textContent="Memverifikasi..."; }
-  try {
-    const { data, error } = await sb.functions.invoke("verify-wa-otp", { body: { phone, otp } });
-    if (error) throw error;
-    const email = (data && data.email) || "";
-    if (email){
-      await sb.auth.resetPasswordForEmail(email, { redirectTo: resetRedirectUrl() });
-      if (err){ err.style.color="var(--success)"; err.innerHTML="Verifikasi berhasil. Tautan reset kata sandi dikirim ke email Anda ("+email+"). Cek email."; }
-      toast("Verifikasi OK — tautan reset dikirim ke email.","success");
-      setTimeout(closeLupaSandi, 4000);
-    } else {
-      if (err){ err.style.color="var(--danger)"; err.textContent="Verifikasi OK tapi email tidak ditemukan. Hubungi admin."; }
-    }
-  } catch(e){
-    if (err){ err.style.color="var(--danger)"; err.textContent="Gagal verifikasi: "+(e.message||e); }
-  }
-}
+/* V3.60.2: kirimOtpWa & verifikasiOtpWa dihapus — jalur WA (Edge Function) tidak dipakai. Gunakan kirimEmailReset(). */
 
 /* ===== V3.7: Tanda Tangan (signature pad) + Login No. HP ===== */
 let editTtdData = null;
@@ -6211,7 +6262,16 @@ function renderLapKeuList(){
       <td>${r.file_data ? `<a href="${r.file_data}" download="${r.file_name||('LapKeu_'+r.tahun+'.xlsx')}" style="font-size:12px">⬇ Unduh</a>` : '<span style="color:var(--muted);font-size:12px">-</span>'}</td>
       ${canManage ? `<td style="white-space:nowrap"><button class="btn btn-blue btn-sm" onclick="editLapKeu(${r.tahun})">Edit</button> <button class="btn btn-danger btn-sm" onclick="deleteLapKeu(${r.id||0})">Hapus</button></td>` : ''}
     </tr>`).join("")}</tbody>
-  </table></div>`;
+  </table></div>
+  <div class="card" style="margin-top:14px">
+    <h3>🤖 Evaluasi AI Gemini</h3>
+    <p style="font-size:13px;color:var(--muted);margin-bottom:10px">Analisis seluruh laporan keuangan tahunan oleh Gemini.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn btn-primary" onclick="evaluasiGeminiLapKeu('lapkeuAiOut', this)">🤖 Evaluasi AI Gemini</button>
+      <button class="btn btn-ghost btn-sm" onclick="openAiSettings()">⚙️ Pengaturan AI</button>
+    </div>
+    <div id="lapkeuAiOut" style="margin-top:12px;display:none"></div>
+  </div>`;
 }
 function resetLapKeuForm(){
   ["lk_aktiva_lancar","lk_aktiva_tetap","lk_total_aktiva","lk_kewajiban","lk_ekuitas","lk_pendapatan","lk_beban","lk_shu_sebelum","lk_pph","lk_shu_bersih"].forEach(id=>{ const e=$(id); if(e) e.value=0; });
@@ -6360,6 +6420,128 @@ async function deleteLapKeu(id){
 }
 
 /* --- Evaluasi Laporan Keuangan --- */
+/* ===== V3.60.2: Evaluasi AI Gemini (semua versi model) — di semua menu laporan ===== */
+const GEMINI_MODELS=[
+  {id:"gemini-2.5-pro",label:"Gemini 2.5 Pro"},
+  {id:"gemini-2.5-flash",label:"Gemini 2.5 Flash"},
+  {id:"gemini-2.5-flash-lite",label:"Gemini 2.5 Flash-Lite"},
+  {id:"gemini-2.0-flash",label:"Gemini 2.0 Flash"},
+  {id:"gemini-2.0-flash-lite",label:"Gemini 2.0 Flash-Lite"},
+  {id:"gemini-1.5-pro",label:"Gemini 1.5 Pro"},
+  {id:"gemini-1.5-flash",label:"Gemini 1.5 Flash"},
+  {id:"gemini-1.5-flash-8b",label:"Gemini 1.5 Flash-8B"}
+];
+function geminiKey(){ return (localStorage.getItem("kp_gemini_key")||"").trim(); }
+function geminiModel(){ return localStorage.getItem("kp_gemini_model")||"gemini-2.5-flash"; }
+function geminiModelLabel(){ const m=GEMINI_MODELS.find(x=>x.id===geminiModel()); return m?m.label:geminiModel(); }
+async function callGemini(prompt){
+  const key=geminiKey();
+  if(!key){ const e=new Error("API key Gemini belum diisi. Buka Pengaturan AI."); e.code="NO_KEY"; throw e; }
+  const model=geminiModel();
+  const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(key);
+  const res=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:0.4,topP:0.9,maxOutputTokens:4096},safetySettings:[{category:"HARM_CATEGORY_HARASSMENT",threshold:"BLOCK_NONE"},{category:"HARM_CATEGORY_HATE_SPEECH",threshold:"BLOCK_NONE"},{category:"HARM_CATEGORY_SEXUALLY_EXPLICIT",threshold:"BLOCK_NONE"},{category:"HARM_CATEGORY_DANGEROUS_CONTENT",threshold:"BLOCK_NONE"}]})});
+  if(!res.ok){ let d=""; try{ d=(await res.json())?.error?.message||""; }catch(_){ d=await res.text().catch(()=>""); }
+    const msg=d?d.slice(0,260):("HTTP "+res.status);
+    throw new Error(/API key not valid|API_KEY_INVALID|PERMISSION_DENIED/i.test(msg)?"API key tidak valid / tidak punya akses model. Cek di Pengaturan AI.":msg); }
+  const j=await res.json(); const cand=j?.candidates?.[0];
+  if(!cand) throw new Error("Respons Gemini kosong.");
+  if(cand.finishReason==="SAFETY") throw new Error("Respons diblokir safety filter Gemini.");
+  const txt=(cand.content?.parts||[]).map(p=>p.text||"").join("");
+  if(!txt) throw new Error("Respons Gemini tidak berisi teks.");
+  return txt;
+}
+/* Markdown -> HTML (minimal, aman: escape dulu lalu pasang tag) */
+function renderMd(s){
+  if(!s) return "";
+  let h=String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  h=h.replace(/```([\s\S]*?)```/g,(m,c)=>'<pre style="background:var(--light);padding:10px;border-radius:6px;overflow:auto;font-size:12px"><code>'+c.replace(/^\n/,"")+'</code></pre>');
+  h=h.replace(/^###\s+(.*)$/gm,'<h5>$1</h5>');
+  h=h.replace(/^##\s+(.*)$/gm,'<h4>$1</h4>');
+  h=h.replace(/^#\s+(.*)$/gm,'<h4>$1</h4>');
+  h=h.replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>');
+  h=h.replace(/`([^`]+)`/g,'<code style="background:var(--light);padding:1px 4px;border-radius:3px;font-size:12px">$1</code>');
+  const lines=h.split(/\n/), out=[]; let lt=null;
+  for(const ln of lines){
+    const ul=ln.match(/^\s*[-*]\s+(.*)$/);
+    const ol=ln.match(/^\s*\d+\.\s+(.*)$/);
+    if(ul){ if(lt!=="ul"){ if(lt) out.push("</"+lt+">"); out.push("<ul>"); lt="ul"; } out.push("<li>"+ul[1]+"</li>"); }
+    else if(ol){ if(lt!=="ol"){ if(lt) out.push("</"+lt+">"); out.push("<ol>"); lt="ol"; } out.push("<li>"+ol[1]+"</li>"); }
+    else { if(lt){ out.push("</"+lt+">"); lt=null; }
+      if(ln.trim()==="") out.push("");
+      else if(/^\s*<(h\d|pre|ul|ol|li)/.test(ln)) out.push(ln);
+      else out.push('<p style="margin:6px 0;line-height:1.7">'+ln+"</p>"); }
+  }
+  if(lt) out.push("</"+lt+">");
+  return out.join("\n");
+}
+async function runGeminiEval(btn, targetId, promptBuilder){
+  if(!geminiKey()){ toast("Set API Key Gemini dulu di Pengaturan AI.","error",5000); openAiSettings(); return; }
+  const out=$(targetId); if(!out) return;
+  const orig=btn?btn.innerHTML:"";
+  if(btn){ btn.disabled=true; btn.innerHTML='⏳ Menganalisis… <span class="ai-spinner"></span>'; }
+  out.style.display="block";
+  out.innerHTML='<div style="padding:16px;color:var(--muted);font-size:13px">🤖 Menganalisis data dengan <strong>'+escapeHtml(geminiModelLabel())+'</strong>…</div>';
+  try{
+    const txt=await callGemini(promptBuilder());
+    out.innerHTML='<div class="ai-result-card">'+renderMd(txt)+'</div>';
+    out.scrollIntoView({behavior:"smooth",block:"nearest"});
+  }catch(e){
+    const msg=String(e.message||e);
+    out.innerHTML='<div style="padding:14px;color:var(--danger);font-size:13px">⚠️ Gagal: '+escapeHtml(msg)+(msg.includes("API key")||msg.includes("model")?' <button class="btn btn-ghost btn-sm" onclick="openAiSettings()">Buka Pengaturan AI</button>':'')+'</div>';
+  }finally{ if(btn){ btn.disabled=false; btn.innerHTML=orig; } }
+}
+function promptLapKeu(){
+  const rows=lapKeuRows().slice().sort((a,b)=>a.tahun-b.tahun);
+  const lines=rows.map(r=>{ const der=r.ekuitas?(r.kewajiban/r.ekuitas):null; const mar=r.pendapatan?(r.shu_bersih/r.pendapatan*100):null;
+    return "Tahun "+r.tahun+": Total Aktiva Rp"+Math.round(r.total_aktiva||0)+", Kewajiban Rp"+Math.round(r.kewajiban||0)+", Ekuitas Rp"+Math.round(r.ekuitas||0)+", Pendapatan Rp"+Math.round(r.pendapatan||0)+", Beban Rp"+Math.round(r.beban||0)+", SHU Sebelum Pajak Rp"+Math.round(r.shu_sebelum_pajak||0)+", PPh Rp"+Math.round(r.pph||0)+", SHU Bersih Rp"+Math.round(r.shu_bersih||0)+", DER "+(der==null?"-":der.toFixed(2))+", Margin SHU "+(mar==null?"-":mar.toFixed(1))+"%"; }).join("\n");
+  return "Anda adalah analis keuangan koperasi senior di Indonesia. Analisis laporan keuangan tahunan KOPERASI PIJAR LARE BLAMBANGAN (koperasi karyawan & pensiunan PLN Banyuwangi) berikut:\n\n"+lines+"\n\nBerikan analisis dalam Bahasa Indonesia, format Markdown, dengan struktur:\n## 1. Ringkasan Kesehatan Keuangan\n(verdict: sehat / cukup sehat / perlu diwaspadai, dengan alasan)\n## 2. Analisis Rasio\n- DER (Debt-to-Equity Ratio): interpretasi + standar koperasi sehat (<0,5)\n- Margin SHU: interpretasi efisiensi\n- Pertumbuhan Aktiva & SHU year-on-year\n## 3. Tren & Perbandingan Antar Tahun\n## 4. Kekuatan\n## 5. Kelemahan & Risiko\n## 6. Rekomendasi Konkret\n(3-5 poin actionable untuk pengurus)\n\nGunakan angka spesifik dari data. Jangan mengarang angka.";
+}
+function evaluasiGeminiLapKeu(targetId, btn){ return runGeminiEval(btn, targetId, promptLapKeu); }
+function promptSHU(){
+  let shu=null;
+  if(IS_LIVE){ try{ shu=computeSHUFromBB(null, laporanTahun); }catch(e){ shu=null; } }
+  if(!shu){ shu={total_pendapatan:DEMO.shu.pendapatan||0,total_beban:DEMO.shu.beban||0,shu:DEMO.shu.shu_ini||0}; }
+  const pend=Math.round(shu.total_pendapatan||0), beb=Math.round(shu.total_beban||0), net=Math.round(shu.shu||0);
+  return "Anda adalah analis keuangan koperasi senior di Indonesia. Analisis laporan SHU (Sisa Hasil Usaha) KOPERASI PIJAR LARE BLAMBANGAN periode "+laporanTahun+":\n\n- Total Pendapatan: Rp"+pend+"\n- Total Beban: Rp"+beb+"\n- SHU Bersih: Rp"+net+"\n- Margin SHU: "+(pend?(net/pend*100).toFixed(1):"-")+"%\n\nBerikan analisis Bahasa Indonesia, Markdown:\n## 1. Ringkasan\n## 2. Analisis Pendapatan vs Beban\n## 3. Efisiensi & Margin\n## 4. Risiko\n## 5. Rekomendasi Konkret (3-5 poin)\n\nGunakan angka spesifik. Jangan mengarang.";
+}
+function evaluasiGeminiSHU(targetId, btn){ return runGeminiEval(btn, targetId, promptSHU); }
+function promptNeraca(){
+  let n=null;
+  if(IS_LIVE){ try{ n=computeNeracaFromBB(null, laporanTahun); }catch(e){ n=null; } }
+  if(!n){ n={total_aktiva:DEMO.neraca.total_aktiva_ini||0,total_kewajiban:DEMO.neraca.total_kewajiban||0,total_ekuitas:(DEMO.neraca.ekuitas||[]).reduce((s,e)=>s+(e.ini||0),0)}; }
+  const akt=Math.round(n.total_aktiva||0), kew=Math.round(n.total_kewajiban||0), ek=Math.round(n.total_ekuitas||0);
+  const der=ek?(kew/ek):null;
+  return "Anda adalah analis keuangan koperasi senior di Indonesia. Analisis Neraca KOPERASI PIJAR LARE BLAMBANGAN per "+laporanTahun+":\n\n- Total Aktiva: Rp"+akt+"\n- Total Kewajiban: Rp"+kew+"\n- Total Ekuitas (Modal Sendiri): Rp"+ek+"\n- DER (Debt-to-Equity): "+(der==null?"-":der.toFixed(2))+"\n\nBerikan analisis Bahasa Indonesia, Markdown:\n## 1. Ringkasan Struktur Kekayaan\n## 2. Analisis Likuiditas & Solvabilitas\n## 3. Kesehatan Modal Sendiri\n## 4. Risiko\n## 5. Rekomendasi Konkret (3-5 poin)\n\nGunakan angka spesifik. Jangan mengarang.";
+}
+function evaluasiGeminiNeraca(targetId, btn){ return runGeminiEval(btn, targetId, promptNeraca); }
+function openAiSettings(){
+  const m=$("aiSettingsModal"); if(!m) return;
+  const k=$("aiKey"); if(k) k.value=geminiKey();
+  const sel=$("aiModel"); if(sel) sel.value=geminiModel();
+  const lbl=$("aiModelLabel"); if(lbl) lbl.textContent=sel?sel.options[sel.selectedIndex].text:geminiModelLabel();
+  m.classList.add("show");
+}
+function closeAiSettings(){ const m=$("aiSettingsModal"); if(m) m.classList.remove("show"); }
+function saveAiSettings(){
+  const k=($("aiKey")||{}).value||""; const m=($("aiModel")||{}).value||"gemini-2.5-flash";
+  localStorage.setItem("kp_gemini_key", k.trim()); localStorage.setItem("kp_gemini_model", m);
+  toast("Pengaturan AI Gemini disimpan.","success"); closeAiSettings();
+}
+async function testGemini(){
+  const k=($("aiKey")||{}).value||""; const m=($("aiModel")||{}).value||"gemini-2.5-flash";
+  if(!k.trim()){ toast("Isi API key dulu.","error"); return; }
+  const btn=$("aiTestBtn"); if(btn){ btn.disabled=true; btn.textContent="Menguji…"; }
+  try{
+    const url="https://generativelanguage.googleapis.com/v1beta/models/"+m+":generateContent?key="+encodeURIComponent(k.trim());
+    const res=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:"Balas hanya: OK"}]}]})});
+    if(!res.ok){ const j=await res.json().catch(()=>({})); throw new Error((j&&j.error&&j.error.message)||("HTTP "+res.status)); }
+    const j=await res.json(); const t=(j?.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("");
+    toast("✅ Koneksi OK — model "+m+" merespons: "+(t||"(kosong)").slice(0,24),"success",6000);
+  }catch(e){
+    const msg=String(e.message||e);
+    toast("❌ Gagal: "+(/API key not valid|API_KEY_INVALID/i.test(msg)?"API key tidak valid":msg.slice(0,90)),"error",7000);
+  }finally{ if(btn){ btn.disabled=false; btn.textContent="Test Koneksi"; } }
+}
 function renderEvaluasi(){
   const rows = lapKeuRows().slice().sort((a,b)=>a.tahun-b.tahun);
   if (!rows.length) return "<p>Belum ada laporan keuangan tahunan.</p>";
@@ -6397,6 +6579,15 @@ function renderEvaluasi(){
   <div class="card" style="margin-top:16px">
     <h3>Analisis Ringkas</h3>
     ${evaluasiNarasi(rows)}
+  </div>
+  <div class="card" style="margin-top:16px">
+    <h3>🤖 Evaluasi AI Gemini</h3>
+    <p style="font-size:13px;color:var(--muted);margin-bottom:10px">Analisis mendalam seluruh laporan keuangan tahunan oleh Google Gemini.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn btn-primary" onclick="evaluasiGeminiLapKeu('evalAiOut', this)">🤖 Evaluasi AI Gemini</button>
+      <button class="btn btn-ghost btn-sm" onclick="openAiSettings()">⚙️ Pengaturan AI</button>
+    </div>
+    <div id="evalAiOut" style="margin-top:12px;display:none"></div>
   </div>`;
 }
 function evaluasiNarasi(rows){
