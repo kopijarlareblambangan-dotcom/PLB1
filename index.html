@@ -1453,7 +1453,7 @@ function updateUserUI(){
   $("userMenu").classList.toggle("hidden", !currentUser);
   if (currentUser){
     const roleLabel = {admin:"Admin", bendahara:"Bendahara", manager:"Manager", sekretaris:"Sekretaris", pengurus:"Pengurus", pengawas:"Pengawas", anggota:"Anggota"}[currentUser.role];
-    $("userInfo").innerHTML = `👋 ${escapeHtml(currentUser.nama)} <span class="badge badge-${currentUser.role}">${roleLabel}</span>` + (!IS_LIVE ? '<span class="tag-demo">DEMO</span>' : '');
+    $("userInfo").innerHTML = `${escapeHtml(currentUser.nama)} <span class="badge badge-${currentUser.role}">${roleLabel}</span>` + (!IS_LIVE ? '<span class="tag-demo">DEMO</span>' : '');
     const _av = $("userAvatar");
     if (_av){ const _f = currentUser.foto || ""; if (_f){ _av.src = _f; _av.style.display = ""; } else { _av.style.display = "none"; } }
   }
@@ -5035,7 +5035,13 @@ async function saveUser(){
       if (ep) throw ep;
       toast(kodeBerubah ? ("Kode sistem diubah \u2014 anggota mengikuti: "+(kodeLama||"(baru)")+" \u2192 "+kodeBaru) : "Pengguna diperbarui.","success");
       await loadUsers(); await loadAnggota(); renderPage("admin");
-    } catch(err){ toast("Gagal: "+(err.message||err),"error"); return; }
+    } catch(err){
+      const msg = String(err.message||err);
+      if (/user_role|invalid input value for enum/i.test(msg) && role === "manager"){
+        toast("Role 'manager' belum terdaftar di enum DB (user_role). Jalankan SQL migrasi v3.60: ALTER TYPE user_role ADD VALUE 'manager'; (lihat migrasi_sql_v360.sql bagian atas).","error",9000);
+      } else { toast("Gagal: "+msg,"error"); }
+      return;
+    }
   } else {
     // ===== DEMO: sinkron in-memory (terverifikasi) =====
     if (kodeBerubah && kodeLama && /^A-/.test(kodeLama)){
@@ -5835,8 +5841,12 @@ function pageBlanko(){
           </div>
           <p style="font-weight:700">PIHAK PERTAMA (Pemberi Pinjaman):</p>
           <div class="form-grid">
-            <div class="form-group"><label>Nama</label><input value="${escapeHtml(ketua.nama)}" readonly style="background:var(--light)"></div>
-            <div class="form-group" style="grid-column:1/-1"><label>Jabatan</label><input value="Ketua ${NAMA_KOPERASI}" readonly style="background:var(--light);width:100%;font-weight:700"></div>
+            <div class="form-group" style="grid-column:1/-1">
+              <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start">
+                <div style="flex:0 1 240px;min-width:180px"><label>Nama</label><input value="${escapeHtml(ketua.nama)}" readonly style="background:var(--light);width:100%"></div>
+                <div style="flex:1 1 360px;min-width:260px"><label>Jabatan</label><input value="Ketua ${NAMA_KOPERASI}" readonly style="background:var(--light);width:100%;font-weight:700"></div>
+              </div>
+            </div>
             <div class="form-group" style="grid-column:1/-1"><label>Alamat</label><input value="Jl. Nusantara No. 1 Banyuwangi" readonly style="background:var(--light)"></div>
           </div>
           <p style="font-weight:700;margin-top:10px">PIHAK KEDUA (Peminjam):</p>
