@@ -853,14 +853,16 @@ html[data-dark] #cmdk input{background:#162036;border-color:#3a4f78;color:#f1f5f
       <div class="form-group">
         <label>Model Gemini</label>
         <select id="aiModel" onchange="document.getElementById('aiModelLabel').textContent=this.options[this.selectedIndex].text">
-          <option value="gemini-2.5-pro">Gemini 2.5 Pro (paling akurat)</option>
-          <option value="gemini-2.5-flash">Gemini 2.5 Flash (cepat &amp; akurat — default)</option>
-          <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash-Lite (paling ringan)</option>
-          <option value="gemini-2.0-flash">Gemini 2.0 Flash</option>
-          <option value="gemini-2.0-flash-lite">Gemini 2.0 Flash-Lite</option>
-          <option value="gemini-1.5-pro">Gemini 1.5 Pro</option>
-          <option value="gemini-1.5-flash">Gemini 1.5 Flash</option>
-          <option value="gemini-1.5-flash-8b">Gemini 1.5 Flash-8B</option>
+          <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (default — cepat &amp; murah)</option>
+          <option value="gemini-3.6-flash">Gemini 3.6 Flash (seimbang)</option>
+          <option value="gemini-3.8-flash">Gemini 3.8 Flash (capabel)</option>
+          <option value="gemini-3.1-pro-preview">Gemini 3.1 Pro Preview (Pro reasoning)</option>
+          <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (frontier, terbaru)</option>
+          <option value="gemini-4-neon">Gemini 4 Neon (frontier + cepat)</option>
+          <option value="gemini-4-carbon">Gemini 4 Carbon (reasoning terkuat)</option>
+          <option value="gemini-4-argon">Gemini 4 Argon (reasoning efisien)</option>
+          <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash-Lite (lama — masih tersedia)</option>
+          <option value="gemini-2.5-flash">Gemini 2.5 Flash (deprecated — dialihkan otomatis)</option>
         </select>
         <small id="aiModelLabel" style="color:var(--muted);display:block;margin-top:4px"></small>
       </div>
@@ -878,7 +880,7 @@ html[data-dark] #cmdk input{background:#162036;border-color:#3a4f78;color:#f1f5f
         <button class="btn btn-ghost" onclick="closeAiSettings()">Tutup</button>
       </div>
       <div style="margin-top:14px;padding:12px;background:var(--light);border-radius:8px;font-size:12px;color:var(--muted);line-height:1.6">
-        <b>Cara pakai:</b> 1) Buat API key gratis di Google AI Studio. 2) Pilih model (default <b>2.5 Flash</b> — cepat &amp; murah). 3) Simpan. 4) Buka menu <b>Beranda</b> atau <b>Laporan</b>, klik tombol <b>🤖 Evaluasi AI Gemini</b>. Kuota gratis Generative Language API sudah cukup untuk evaluasi berkala.
+        <b>Cara pakai:</b> 1) Buat API key gratis di Google AI Studio. 2) Pilih model (default <b>3.5 Flash-Lite</b> — cepat &amp; murah). 3) Simpan. 4) Buka menu <b>Beranda</b> atau <b>Laporan</b>, klik tombol <b>🤖 Evaluasi AI Gemini</b>. Kuota gratis Generative Language API sudah cukup untuk evaluasi berkala.
       </div>
     </div>
   </div>
@@ -1558,6 +1560,7 @@ function renderDashboardEvaluasi(){
           <h3 style="margin:0">Tren ${rows[0].tahun}–${latest.tahun} (${rows.length} tahun)</h3>
           <span style="background:${verdict.c};color:#fff;padding:4px 12px;border-radius:20px;font-size:12px;font-weight:700;letter-spacing:.3px">${verdict.t}</span>
         </div>
+        <div class="chart-wrap" style="margin-bottom:14px"><canvas id="chartDashSHUHist" height="130"></canvas></div>
         <div class="table-wrap"><table class="table-fin">
           <thead><tr><th>Tahun</th><th class="num">Total Aktiva</th><th class="num">Δ%</th><th class="num">SHU Bersih</th><th class="num">Δ%</th><th class="num">DER</th><th class="num">Margin SHU</th></tr></thead>
           <tbody>
@@ -1591,6 +1594,28 @@ function renderDashboardEvaluasi(){
       </div>`;
 }
 function gotoLaporanEvaluasi(){ nav("laporan"); setTimeout(()=>{ const b=document.querySelector('[onclick*="tab-evaluasi"]'); if(b) b.click(); },80); }
+/* ===== V3.60.3: Aksi Cepat role-aware di Beranda ===== */
+function aksiCepatBeranda(){
+  if(!currentUser) return "";
+  const r=currentUser.role;
+  const b=(label,page,icon)=>'<button class="btn btn-ghost btn-sm" onclick="nav(\''+page+'\')">'+icon+" "+label+"</button>";
+  let items=[];
+  if(["anggota","pengurus","pengawas"].includes(r)){
+    items.push(b("Ajukan Pinjaman","blanko","📝"));
+    items.push(b("Sisa Angsuran","sisaangsuran","💵"));
+    items.push(b("Profil Saya","profilsaya","👤"));
+    items.push(b("Laporan","laporan","📊"));
+  }
+  if(["bendahara","manager","sekretaris","admin"].includes(r)){
+    items.push(b("Input Laporan","input","✍️"));
+    items.push(b("Upload Buku Besar","uploadbukubesar","📥"));
+    items.push(b("Laporan","laporan","📊"));
+  }
+  if(r==="admin"){ items.push(b("Pengguna Sistem","admin","👥")); }
+  if(["admin","pengurus","bendahara","manager"].includes(r)){ items.push(b("Chat Anggota","chatanggota","💬")); }
+  if(!items.length) return "";
+  return '<div class="card" style="margin-bottom:20px"><h3 style="margin:0 0 10px">⚡ Aksi Cepat</h3><div style="display:flex;gap:8px;flex-wrap:wrap">'+items.join("")+"</div></div>";
+}
 function pageBeranda(){
   const thn = new Date().getFullYear();
   // V3.58: Beranda pakai DATA LIVE dari Buku Besar (bukan DEMO statis) — nominal = transaksi nyata
@@ -1639,6 +1664,7 @@ function pageBeranda(){
       </div>
     </div>
     <div class="container" style="padding-top:32px">
+      ${aksiCepatBeranda()}
       <div class="grid-2">
         <div class="card">
           <h3>${labelChart}</h3>
@@ -4993,6 +5019,21 @@ function renderCharts(){
       options:{ responsive:true, plugins:{legend:{position:"bottom"}}, scales:{y:{ticks:{callback:v=>"Rp "+(v/1000000).toFixed(0)+"jt"}}} }
     });
   }
+  // V3.60.3: Grafik historis SHU di Dashboard (semua tahun, dari laporan tahunan)
+  if ($("chartDashSHUHist")){
+    const er = lapKeuRows().slice().sort((a,b)=>a.tahun-b.tahun);
+    chartInstances.dashShuHist = new Chart($("chartDashSHUHist"), {
+      type:"line",
+      data:{ labels: er.map(r=>r.tahun), datasets:[
+        {label:"SHU Bersih (Rp)", data: er.map(r=>r.shu_bersih), borderColor:"#16a34a", backgroundColor:"rgba(22,163,74,.15)", fill:true, tension:.3, pointRadius:5, pointBackgroundColor:"#16a34a", pointBorderColor:"#fff"},
+        {label:"Total Aktiva (Rp)", data: er.map(r=>r.total_aktiva), borderColor:"#1e3a8a", backgroundColor:"transparent", fill:false, tension:.3, borderDash:[6,4], yAxisID:"y1"}
+      ]},
+      options:{ responsive:true, plugins:{legend:{position:"bottom"}, tooltip:{callbacks:{label:c=>"Rp "+(c.parsed.y/1000000).toFixed(1)+" jt"}}}, scales:{
+        y:{position:"left", ticks:{callback:v=>"Rp "+(Math.abs(v)/1000000).toFixed(0)+"jt"}},
+        y1:{position:"right", grid:{drawOnChartArea:false}, ticks:{callback:v=>"Rp "+(Math.abs(v)/1000000).toFixed(0)+"jt"}}
+      } }
+    });
+  }
 }
 
 /* ---------- Init ---------- */
@@ -6422,17 +6463,21 @@ async function deleteLapKeu(id){
 /* --- Evaluasi Laporan Keuangan --- */
 /* ===== V3.60.2: Evaluasi AI Gemini (semua versi model) — di semua menu laporan ===== */
 const GEMINI_MODELS=[
-  {id:"gemini-2.5-pro",label:"Gemini 2.5 Pro"},
-  {id:"gemini-2.5-flash",label:"Gemini 2.5 Flash"},
-  {id:"gemini-2.5-flash-lite",label:"Gemini 2.5 Flash-Lite"},
-  {id:"gemini-2.0-flash",label:"Gemini 2.0 Flash"},
-  {id:"gemini-2.0-flash-lite",label:"Gemini 2.0 Flash-Lite"},
-  {id:"gemini-1.5-pro",label:"Gemini 1.5 Pro"},
-  {id:"gemini-1.5-flash",label:"Gemini 1.5 Flash"},
-  {id:"gemini-1.5-flash-8b",label:"Gemini 1.5 Flash-8B"}
+  /* V3.60.3: lineup update — 2.5-pro deprecated (gagal utk user baru), 2.0 dan 1.5 shut down.
+     Sumber: aistudio.google.com/docs/models (Nov 2026). Default = 3.5 Flash-Lite (penerus 2.5-flash). */
+  {id:"gemini-3.5-flash-lite",label:"Gemini 3.5 Flash-Lite"},
+  {id:"gemini-3.6-flash",label:"Gemini 3.6 Flash"},
+  {id:"gemini-3.8-flash",label:"Gemini 3.8 Flash"},
+  {id:"gemini-3.1-pro-preview",label:"Gemini 3.1 Pro Preview"},
+  {id:"gemini-4-hydrogen",label:"Gemini 4 Hydrogen"},
+  {id:"gemini-4-neon",label:"Gemini 4 Neon"},
+  {id:"gemini-4-carbon",label:"Gemini 4 Carbon"},
+  {id:"gemini-4-argon",label:"Gemini 4 Argon"},
+  {id:"gemini-2.5-flash-lite",label:"Gemini 2.5 Flash-Lite (lama)"},
+  {id:"gemini-2.5-flash",label:"Gemini 2.5 Flash (deprecated)"}
 ];
 function geminiKey(){ return (localStorage.getItem("kp_gemini_key")||"").trim(); }
-function geminiModel(){ return localStorage.getItem("kp_gemini_model")||"gemini-2.5-flash"; }
+function geminiModel(){ const m=localStorage.getItem("kp_gemini_model")||""; return GEMINI_MODELS.some(x=>x.id===m)?m:"gemini-3.5-flash-lite"; }
 function geminiModelLabel(){ const m=GEMINI_MODELS.find(x=>x.id===geminiModel()); return m?m.label:geminiModel(); }
 async function callGemini(prompt){
   const key=geminiKey();
