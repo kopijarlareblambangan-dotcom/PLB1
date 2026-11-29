@@ -152,6 +152,7 @@ nav.main a:focus-visible{outline-offset:-2px}
 .badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.02em}
 .badge-admin{background:#fef3c7;color:#92400e}
 .badge-bendahara{background:#dbeafe;color:#1e40af}
+.badge-manager{background:#ede9fe;color:#5b21b6}
 .badge-pengurus{background:#e0e7ff;color:#3730a3}
 .badge-sekretaris{background:#cffafe;color:#155e75}
 .badge-pengawas{background:#f3e8ff;color:#6b21a8}
@@ -632,18 +633,19 @@ html[data-dark] #cmdk input{background:#162036;border-color:#3a4f78;color:#f1f5f
     </div>
     <nav class="main" id="mainNav" aria-label="Menu utama">
       <a href="#" data-page="beranda" class="active">Beranda</a>
-      <a href="#" data-page="anggota" data-role="anggota,pengurus,pengawas,bendahara,sekretaris,admin">Anggota</a>
-      <a href="#" data-page="profilsaya" data-role="anggota,pengurus,pengawas,bendahara,sekretaris,admin">Profil Saya</a>
-      <a href="#" data-page="input" data-role="bendahara,sekretaris,admin">Input Laporan</a>
-      <a href="#" data-page="uploadbukubesar" data-role="bendahara,admin">Upload Buku Besar</a>
-      <a href="#" data-page="blanko" data-role="anggota,pengurus,pengawas,bendahara,sekretaris,admin">Blanko Pinjaman</a>
-      <a href="#" data-page="sisaangsuran" data-role="anggota,pengurus,pengawas,bendahara,sekretaris,admin">Sisa Angsuran</a>
-      <a href="#" data-page="chatanggota" data-role="admin,bendahara">Chat Anggota <span id="navChatBadge" class="nav-badge" style="display:none">0</span></a>
+      <a href="#" data-page="anggota" data-role="anggota,pengurus,pengawas,bendahara,manager,sekretaris,admin">Anggota</a>
+      <a href="#" data-page="profilsaya" data-role="anggota,pengurus,pengawas,bendahara,manager,sekretaris,admin">Profil Saya</a>
+      <a href="#" data-page="input" data-role="bendahara,sekretaris,manager,admin">Input Laporan</a>
+      <a href="#" data-page="uploadbukubesar" data-role="bendahara,manager,admin">Upload Buku Besar</a>
+      <a href="#" data-page="blanko" data-role="anggota,pengurus,pengawas,bendahara,manager,sekretaris,admin">Blanko Pinjaman</a>
+      <a href="#" data-page="sisaangsuran" data-role="anggota,pengurus,pengawas,bendahara,manager,sekretaris,admin">Sisa Angsuran</a>
+      <a href="#" data-page="chatanggota" data-role="admin,pengurus,bendahara,manager">Chat Anggota <span id="navChatBadge" class="nav-badge" style="display:none">0</span></a>
       <a href="#" data-page="admin" data-role="admin">Admin</a>
     </nav>
     <div class="user-box">
       <button class="btn btn-primary btn-sm" id="btnLogin" onclick="openLogin()">Masuk</button>
-      <div id="userMenu" class="hidden" style="display:flex;align-items:center;gap:10px">
+      <div id="userMenu" class="hidden" style="display:flex;align-items:center;gap:8px">
+        <img id="userAvatar" alt="Foto profil" style="width:34px;height:34px;border-radius:50%;object-fit:cover;border:2px solid var(--accent);display:none" onerror="this.style.display='none'" onclick="nav('profil')" title="Lihat profil">
         <span id="userInfo" style="font-size:13px"></span>
         <button class="btn btn-ghost btn-sm" onclick="logout()">Keluar</button>
       </div>
@@ -659,7 +661,7 @@ html[data-dark] #cmdk input{background:#162036;border-color:#3a4f78;color:#f1f5f
     <a href="#" data-page="visi">Visi &amp; Misi</a>
     <a href="#" data-page="struktur">Pengurus</a>
     <a href="#" data-page="usaha">Usaha</a>
-    <a href="#" data-page="laporan" data-role="anggota,pengurus,pengawas,bendahara,sekretaris,admin">Laporan</a>
+    <a href="#" data-page="laporan" data-role="anggota,pengurus,pengawas,bendahara,manager,sekretaris,admin">Laporan</a>
     <a href="#" data-page="kegiatan">Kegiatan</a>
   </aside>
   <main id="pages"></main>
@@ -787,6 +789,7 @@ html[data-dark] #cmdk input{background:#162036;border-color:#3a4f78;color:#f1f5f
           <option value="pengurus">Pengurus</option>
           <option value="sekretaris">Sekretaris</option>
           <option value="bendahara">Bendahara</option>
+          <option value="manager">Manager</option>
           <option value="admin">Admin</option>
         </select>
       </div>
@@ -948,7 +951,7 @@ html[data-dark] #cmdk input{background:#162036;border-color:#3a4f78;color:#f1f5f
 <!-- V3.13: foto hover popover -->
 <div id="fotoHover" class="foto-hover"><img id="fotoHoverImg" alt=""><div class="fh-nama"></div><div class="fh-jabatan"></div></div>
 <!-- V3.13: floating live chat widget + bot ahli koperasi -->
-<button class="chat-fab pulse" id="chatFab" onclick="toggleChat()" title="Chat dengan Admin" aria-label="Chat langsung" style="display:none">
+<button class="chat-fab pulse" id="chatFab" onclick="toggleChat()" title="Chat dengan Pengurus/Bendahara/Manager" aria-label="Chat langsung" style="display:none">
   <span class="chat-fab-img"></span><span class="fab-dot"></span><span class="chat-badge" id="chatBadge">1</span>
 </button>
 <div class="chat-panel" id="chatPanel" role="dialog" aria-label="Live Chat Koperasi">
@@ -1055,8 +1058,7 @@ const DEMO = {
     {id:"A-003", nama:"Heny Amiyati", unit:"PLN UP3 Banyuwangi", jabatan:"Bendahara", simpanan_pokok:250000, simpanan_wajib:5500000, status:"Aktif"},
     {id:"A-004", nama:"Abdul Halim", unit:"PLN UP3 Banyuwangi", jabatan:"Pengawas", simpanan_pokok:250000, simpanan_wajib:5500000, status:"Aktif"},
     {id:"A-005", nama:"Dwi Marti Susanto", unit:"PLN UP3 Banyuwangi", jabatan:"Pengawas", simpanan_pokok:250000, simpanan_wajib:5500000, status:"Aktif"},
-    {id:"A-006", nama:"Anggota Demo 1", unit:"PLN UP3 Banyuwangi", jabatan:"Anggota", simpanan_pokok:250000, simpanan_wajib:5500000, status:"Aktif"},
-    {id:"A-007", nama:"Anggota Demo 2", unit:"Pensiunan PLN", jabatan:"Anggota", simpanan_pokok:250000, simpanan_wajib:5500000, status:"Aktif"}
+    {id:"A-006", nama:"Anggota Contoh", unit:"PLN UP3 Banyuwangi", jabatan:"Anggota", simpanan_pokok:250000, simpanan_wajib:5500000, status:"Aktif"}
   ],
   shu: {
     periode: "Januari – Juni 2026",
@@ -1166,6 +1168,7 @@ const DEMO_USERS = {
   "pengawas@demo.id":{password:"koperasi123", role:"pengawas", nama:"Abdul Halim", id:"A-004"},
   "sekretaris@demo.id":{password:"koperasi123", role:"sekretaris", nama:"Satriyo Handoyo", id:"A-002"},
   "bendahara@demo.id":{password:"koperasi123", role:"bendahara", nama:"Heny Amiyati", id:"A-003"},
+  "manager@demo.id":{password:"koperasi123", role:"manager", nama:"Manager Koperasi", id:"A-MGR"},
   "admin@demo.id":{password:"koperasi123", role:"admin", nama:"Administrator", id:"ADM"}
 };
 
@@ -1223,6 +1226,7 @@ let liveLapKeu = [];
 let livePinjaman = [];
 let livePelunasan = [];
 let liveKegiatan = [];
+let livePenghapusanQueue = [];
 let laporanBulan = "";                       // "" = semua bulan
 let laporanTahun = new Date().getFullYear();
 let currentUser = null;
@@ -1448,8 +1452,10 @@ function updateUserUI(){
   $("btnLogin").classList.toggle("hidden", !!currentUser);
   $("userMenu").classList.toggle("hidden", !currentUser);
   if (currentUser){
-    const roleLabel = {admin:"Admin", bendahara:"Bendahara", sekretaris:"Sekretaris", pengurus:"Pengurus", pengawas:"Pengawas", anggota:"Anggota"}[currentUser.role];
+    const roleLabel = {admin:"Admin", bendahara:"Bendahara", manager:"Manager", sekretaris:"Sekretaris", pengurus:"Pengurus", pengawas:"Pengawas", anggota:"Anggota"}[currentUser.role];
     $("userInfo").innerHTML = `👋 ${escapeHtml(currentUser.nama)} <span class="badge badge-${currentUser.role}">${roleLabel}</span>` + (!IS_LIVE ? '<span class="tag-demo">DEMO</span>' : '');
+    const _av = $("userAvatar");
+    if (_av){ const _f = currentUser.foto || ""; if (_f){ _av.src = _f; _av.style.display = ""; } else { _av.style.display = "none"; } }
   }
   // refresh nav visibility
   document.querySelectorAll("nav.main a[data-role], .side-nav a[data-role]").forEach(a => {
@@ -1551,7 +1557,7 @@ function pageBeranda(){
         </div>
         <div class="card">
           <h3>📋 Kegiatan Terbaru</h3>
-          ${DEMO.kegiatan.slice(0,3).map(k => {
+          ${kegiatanRows().slice(0,3).map(k => {
             const dt = fmtDateID(k.tanggal);
             return `<div class="activity-item">
               <div class="activity-date"><div class="d">${dt.d}</div><div class="m">${dt.m}</div></div>
@@ -1761,8 +1767,8 @@ function pageUsaha(){
 /* ---------- Page: Anggota ---------- */
 let anggotaDetail=false;
 function pageAnggota(){
-  const canSeeAll = currentUser && ["pengurus","bendahara","admin"].includes(currentUser.role);
-  const canManage = currentUser && ["bendahara","admin"].includes(currentUser.role);
+  const canSeeAll = currentUser && ["pengurus","bendahara","manager","admin"].includes(currentUser.role);
+  const canManage = currentUser && ["bendahara","manager","admin"].includes(currentUser.role);
   let rows;
   if (canSeeAll) rows = anggotaRows();
   else if (currentUser) rows = anggotaRows().filter(a => a.id === currentUser.id || a.id === currentUser.anggota_id);
@@ -1818,7 +1824,7 @@ function pageLaporan(){
   const useLive = IS_LIVE && liveBukuBesar.length > 0;
   const bbAll = bukuBesarRowsRaw();
   const hasBBData = bbAll.length > 0;
-  const shu = DEMO.shu, nrc = DEMO.neraca, pj = DEMO.pinjaman;
+  const shu = DEMO.shu, nrc = DEMO.neraca, pj = (IS_LIVE && livePinjaman.length) ? livePinjaman : DEMO.pinjaman;
   const pjCur = pj.filter(p=>p.tahun===laporanTahun);
   const pjPrev = pj.filter(p=>p.tahun===(laporanTahun-1));
   const shuLive = hasBBData ? computeSHUFromBB(laporanBulan, laporanTahun) : null;
@@ -1977,7 +1983,7 @@ function switchTab(e, id){
 
 /* ---------- Page: Input Laporan (Bendahara/Admin) ---------- */
 function pageInput(){
-  if (!currentUser || !["bendahara","admin","sekretaris"].includes(currentUser.role)){
+  if (!currentUser || !["bendahara","manager","admin","sekretaris"].includes(currentUser.role)){
     return pageGate("Input Laporan", "Halaman ini khusus untuk Bendahara, Sekretaris &amp; Admin.");
   }
   const isSek = currentUser.role === "sekretaris";
@@ -2040,6 +2046,11 @@ function pageInput(){
           <p style="font-size:13px;color:var(--muted);margin-bottom:12px">Pengajuan dari anggota via <strong>Blanko Pinjaman</strong>. Pilih <strong>bulan pencairan</strong> lalu <strong>Setujui</strong> agar otomatis masuk data Pinjaman sesuai bulan terpilih, atau <strong>Tolak</strong> (dengan catatan).</p>
           ${renderAntrianPengajuan()}
         </div>
+        <div class="card" style="margin-bottom:14px;border-left:4px solid var(--danger)">
+          <h3>🗑 Antrian Penghapusan Keuangan (Manager &rarr; Bendahara)</h3>
+          <p style="font-size:13px;color:var(--muted);margin-bottom:12px">Setiap pengajuan hapus data keuangan (pengajuan/buku besar/pinjaman/pelunasan/setoran) butuh persetujuan <b>Manager dahulu</b>, lalu <b>Bendahara</b>, baru dihapus permanen + jurnal terkait dibersihkan.</p>
+          ${renderAntrianPenghapusan()}
+        </div>
         <div class="card">
           <h3>Form Input Pinjaman Anggota</h3>
                     <form onsubmit="submitPinjaman(event)">
@@ -2074,6 +2085,11 @@ function pageInput(){
             </div>
             <button class="btn btn-primary" type="submit">Simpan Pelunasan</button>
           </form>
+        </div>
+        <div class="card" style="margin-top:14px;border-left:4px solid var(--warning)">
+          <h3>⏳ Antrian Pelunasan (Manager &rarr; Bendahara)</h3>
+          <p style="font-size:13px;color:var(--muted);margin-bottom:12px">Pelunasan tersimpan sebagai <b>menunggu persetujuan</b>. <b>Manager approve dahulu</b>, lalu <b>Bendahara konfirmasi</b> — jurnal Buku Besar & perhitungan Sisa Angsuran baru aktif setelah dikonfirmasi.</p>
+          ${renderAntrianPelunasan()}
         </div>
         <div class="card" style="margin-top:14px">
           <h3>📥 Upload Excel Pelunasan (Massal)</h3>
@@ -2374,13 +2390,24 @@ function renderAntrianPengajuan(){
     '<thead><tr><th>#</th><th>Pemohon</th><th>Jenis</th><th>Pokok</th><th>Tenor</th><th>Angsuran/Bln</th><th>Status</th><th>Pencairan &amp; Aksi</th></tr></thead><tbody>'+
     rows.map(p=>{
       const st = p.status||'diajukan';
-      const badge = st==='diajukan'?'<span class="badge" style="background:#f59e0b;color:#fff">Menunggu</span>'
+      const mgrOK = !!p.manager_approved_by;
+      const isMgr  = currentUser && ["manager","admin"].includes(currentUser.role);
+      const isBend = currentUser && ["bendahara","admin"].includes(currentUser.role);
+      const badge = st==='diajukan' ? (mgrOK ? '<span class="badge badge-success">✓ Manager · Menunggu Bendahara</span>' : '<span class="badge" style="background:#f59e0b;color:#fff">Menunggu Manager</span>')
         : st==='disetujui'?'<span class="badge badge-success">Disetujui</span>'
         : '<span class="badge" style="background:var(--danger);color:#fff">Ditolak</span>';
       let aksi;
       if (st==='diajukan'){
-        aksi = '<div style="display:flex;gap:4px"><select id="apg_bulan_'+p.id+'" style="font-size:12px;padding:4px 6px;width:auto">'+optB+'</select><select id="apg_tahun_'+p.id+'" style="font-size:12px;padding:4px 6px;width:auto">'+optT+'</select></div>'+
-          '<div style="margin-top:4px"><button class="btn btn-success btn-sm" onclick="approvePengajuan('+p.id+')">Setujui</button> <button class="btn btn-danger btn-sm" onclick="rejectPengajuan('+p.id+')">Tolak</button> <button class="btn btn-ghost btn-sm" title="Cetak ulang blanko" onclick="cetakUlangBlanko('+p.id+')">🖨</button> <button class="btn btn-del btn-sm" title="Hapus permanen (dengan alasan)" onclick="hapusPengajuan('+p.id+')">🗑</button></div>';
+        if (!mgrOK){
+          aksi = (isMgr
+            ? '<div style="margin-top:4px"><button class="btn btn-success btn-sm" onclick="approvePengajuanManager('+p.id+')">Setujui (Manager)</button> <button class="btn btn-danger btn-sm" onclick="rejectPengajuan('+p.id+')">Tolak</button> <button class="btn btn-ghost btn-sm" title="Cetak ulang blanko" onclick="cetakUlangBlanko('+p.id+')">🖨</button> <button class="btn btn-del btn-sm" title="Hapus permanen" onclick="hapusPengajuan('+p.id+')">🗑</button></div>'
+            : '<span class="badge" style="background:#f59e0b;color:#fff">Menunggu Manager</span> <button class="btn btn-ghost btn-sm" title="Cetak ulang blanko" onclick="cetakUlangBlanko('+p.id+')">🖨</button>');
+        } else {
+          aksi = '<span class="badge badge-success">✓ Manager OK</span>' +
+            (isBend
+              ? '<div style="display:flex;gap:4px;margin-top:4px"><select id="apg_bulan_'+p.id+'" style="font-size:12px;padding:4px 6px;width:auto">'+optB+'</select><select id="apg_tahun_'+p.id+'" style="font-size:12px;padding:4px 6px;width:auto">'+optT+'</select></div><div style="margin-top:4px"><button class="btn btn-success btn-sm" onclick="approvePengajuan('+p.id+')">Setujui (Bendahara)</button> <button class="btn btn-danger btn-sm" onclick="rejectPengajuan('+p.id+')">Tolak</button> <button class="btn btn-ghost btn-sm" title="Cetak ulang blanko" onclick="cetakUlangBlanko('+p.id+')">🖨</button> <button class="btn btn-del btn-sm" title="Hapus permanen" onclick="hapusPengajuan('+p.id+')">🗑</button></div>'
+              : '<div style="margin-top:4px"><span class="badge" style="background:#f59e0b;color:#fff">Menunggu Bendahara</span> <button class="btn btn-ghost btn-sm" title="Cetak ulang blanko" onclick="cetakUlangBlanko('+p.id+')">🖨</button></div>');
+        }
       } else if (st==='disetujui'){
         aksi = 'Pencairan: '+BULAN_ID[(p.bulan_disburse||1)-1]+' '+(p.tahun_disburse||'')+'<div style="margin-top:4px"><button class="btn btn-ghost btn-sm" title="Cetak ulang blanko" onclick="cetakUlangBlanko('+p.id+')">🖨 Cetak Ulang</button> <button class="btn btn-del btn-sm" title="Hapus permanen" onclick="hapusPengajuan('+p.id+')">🗑 Hapus</button></div>';
       } else {
@@ -2392,9 +2419,37 @@ function renderAntrianPengajuan(){
     }).join("")+'</tbody></table></div>';
 }
 let _apgBusy = {};
+/* V3.60 Task 5a: Tahap 1 — Manager approve (set manager_approved_by, status tetap diajukan) */
+async function approvePengajuanManager(id){
+  if (!currentUser || !["manager","admin"].includes(currentUser.role)){ toast("Persetujuan tahap 1 hanya Manager/Admin.","error"); return; }
+  const p = pengajuanRowsRaw().find(x=>String(x.id)===String(id));
+  if (!p){ toast("Pengajuan tidak ditemukan.","error"); return; }
+  if (p.status && p.status!=="diajukan"){ toast("Pengajuan #"+id+" sudah berstatus "+p.status+".","info"); return; }
+  if (p.manager_approved_by){ toast("Pengajuan #"+id+" sudah disetujui Manager.","info"); return; }
+  if (IS_LIVE && sb){
+    try {
+      const { error } = await sb.from("pengajuan_pinjaman").update({ manager_approved_by:currentUser.id, manager_approved_at:new Date().toISOString() }).eq("id",id).eq("status","diajukan");
+      if (error){
+        if (/manager_approved/i.test(error.message||"")) toast("Kolom persetujuan Manager belum ada di DB. Jalankan SQL migrasi v3.60 (lihat catatan deploy).","error");
+        else throw error;
+        return;
+      }
+      toast("Pengajuan #"+id+" disetujui Manager — menunggu Bendahara.","success");
+      await syncFromSupabase(); renderPage("input");
+    } catch(err){ toast("Gagal approve Manager: "+(err.message||err),"error"); }
+  } else {
+    const arr = loadArr("demo_pengajuan_pinjaman");
+    const it = arr.find(x=>String(x.id)===String(id));
+    if (it){ it.manager_approved_by = currentUser.id; it.manager_approved_at = new Date().toISOString(); }
+    localStorage.setItem("demo_pengajuan_pinjaman", JSON.stringify(arr));
+    toast("(Demo) Pengajuan #"+id+" disetujui Manager — menunggu Bendahara.","success");
+    renderPage("input");
+  }
+}
+/* V3.60 Task 5a: Tahap 2 — Bendahara approve final (butuh manager_approved_by) */
 async function approvePengajuan(id){
-  if (!_staffOnly()){ toast("Hanya admin/bendahara.","error"); return; }
-  if (_apgBusy[id]) return;                    // cegah klik ganda -> pinjaman & jurnal dobel
+  if (!currentUser || !["bendahara","admin"].includes(currentUser.role)){ toast("Persetujuan akhir hanya Bendahara/Admin (setelah Manager).","error"); return; }
+  if (_apgBusy[id]) return;
   _apgBusy[id] = true;
   try { await _approvePengajuanImpl(id); } finally { delete _apgBusy[id]; }
 }
@@ -2405,6 +2460,7 @@ async function _approvePengajuanImpl(id){
   const p = src.find(x=>String(x.id)===String(id));
   if (!p){ toast("Pengajuan tidak ditemukan.","error"); return; }
   if (p.status && p.status!=="diajukan"){ toast("Pengajuan #"+id+" sudah berstatus "+p.status+".","info"); return; }
+  if (!p.manager_approved_by){ toast("Pengajuan #"+id+" belum disetujui Manager. Manager harus approve lebih dahulu.","error"); return; }
   const kategori = (p.pekerjaan==='TAD') ? 'TAD' : (Number(p.khusus)>0 ? 'Khusus' : 'Anggota');
   if (IS_LIVE && sb){
     try {
@@ -2704,69 +2760,165 @@ function _alasanHapus(jenis){
   if (!a.trim()){ toast("Alasan wajib diisi.","error"); return null; }
   return a.trim();
 }
-function _staffOnly(){ return currentUser && ["admin","bendahara"].includes(currentUser.role); }
+function _staffOnly(){ return currentUser && ["admin","bendahara","manager"].includes(currentUser.role); }
+
+/* ===== V3.60 Task 5b: Antrian Penghapusan Keuangan (Manager -> Bendahara) ===== */
+function penghapusanQueueRows(){ return (IS_LIVE && sb) ? livePenghapusanQueue : loadArr("demo_penghapusan_queue"); }
+async function requestHapus(target_table, target_id, label, alasan){
+  let rec_json = "";
+  if (target_table === "pelunasan_pinjaman"){ const r = pelunasanRowsRaw().find(x=>String(x.id)===String(target_id)); if (r) rec_json = JSON.stringify(r); }
+  else if (target_table === "simpanan_wajib_bulanan"){ const r = simpananWajibBulananRows().find(x=>String(x.id)===String(target_id)); if (r) rec_json = JSON.stringify(r); }
+  const entry = { target_table, target_id: String(target_id), label, alasan, rec_json, request_by: currentUser.id, request_at: new Date().toISOString(), status:"pending" };
+  if (IS_LIVE && sb){
+    const { error } = await sb.from("penghapusan_queue").insert(entry);
+    if (error){ if (/penghapusan_queue/i.test(error.message||"")) toast("Tabel antrian penghapusan belum ada. Jalankan SQL migrasi v3.60 (lihat catatan deploy).","error"); else toast("Gagal: "+error.message,"error"); return false; }
+  } else {
+    const arr = loadArr("demo_penghapusan_queue");
+    entry.id = Date.now();
+    arr.push(entry);
+    localStorage.setItem("demo_penghapusan_queue", JSON.stringify(arr));
+  }
+  return true;
+}
+async function approveHapusManager(qid){
+  if (!currentUser || !["manager","admin"].includes(currentUser.role)){ toast("Persetujuan tahap 1 hanya Manager/Admin.","error"); return; }
+  const e = penghapusanQueueRows().find(x=>String(x.id)===String(qid));
+  if (!e){ toast("Antrian tidak ditemukan.","error"); return; }
+  if (e.status !== "pending"){ toast("Antrian sudah diproses.","info"); return; }
+  if (IS_LIVE && sb){
+    const { error } = await sb.from("penghapusan_queue").update({ manager_approved_by: currentUser.id, manager_approved_at: new Date().toISOString(), status:"mgr_ok" }).eq("id", qid);
+    if (error){ if (/penghapusan_queue/i.test(error.message||"")) toast("Tabel antrian penghapusan belum ada. Jalankan SQL migrasi v3.60.","error"); else toast("Gagal: "+error.message,"error"); return; }
+    await syncFromSupabase(); renderPage("input");
+  } else {
+    const arr = loadArr("demo_penghapusan_queue"); const it = arr.find(x=>String(x.id)===String(qid));
+    if (it){ it.manager_approved_by = currentUser.id; it.manager_approved_at = new Date().toISOString(); it.status = "mgr_ok"; }
+    localStorage.setItem("demo_penghapusan_queue", JSON.stringify(arr)); renderPage("input");
+  }
+  toast("Pengajuan hapus disetujui Manager — menunggu Bendahara.","success");
+}
+async function approveHapusBendahara(qid){
+  if (!currentUser || !["bendahara","admin"].includes(currentUser.role)){ toast("Persetujuan akhir hanya Bendahara/Admin.","error"); return; }
+  const e = penghapusanQueueRows().find(x=>String(x.id)===String(qid));
+  if (!e){ toast("Antrian tidak ditemukan.","error"); return; }
+  if (e.status !== "mgr_ok"){ toast("Belum disetujui Manager. Manager harus approve lebih dahulu.","error"); return; }
+  try {
+    await _executeHapus(e);
+    if (IS_LIVE && sb){
+      const { error } = await sb.from("penghapusan_queue").update({ bendahara_approved_by: currentUser.id, bendahara_approved_at: new Date().toISOString(), status:"done", executed_at: new Date().toISOString() }).eq("id", qid);
+      if (error) throw error;
+      toast("Penghapusan dieksekusi (Manager & Bendahara OK): "+e.label,"success");
+      await syncFromSupabase(); renderPage("input");
+    } else {
+      const arr = loadArr("demo_penghapusan_queue"); const it = arr.find(x=>String(x.id)===String(qid));
+      if (it){ it.bendahara_approved_by = currentUser.id; it.status = "done"; it.executed_at = new Date().toISOString(); }
+      localStorage.setItem("demo_penghapusan_queue", JSON.stringify(arr));
+      toast("(Demo) Penghapusan dieksekusi: "+e.label,"success"); renderPage("input");
+    }
+  } catch(err){ toast("Gagal eksekusi hapus: "+(err.message||err),"error"); }
+}
+async function batalHapus(qid){
+  if (!_staffOnly()){ toast("Hanya admin/bendahara/manager.","error"); return; }
+  if (!confirm("Batalkan pengajuan hapus ini?")) return;
+  if (IS_LIVE && sb){
+    await sb.from("penghapusan_queue").update({ status:"cancelled" }).eq("id", qid);
+    await syncFromSupabase(); renderPage("input");
+  } else {
+    const arr = loadArr("demo_penghapusan_queue"); const it = arr.find(x=>String(x.id)===String(qid));
+    if (it){ it.status = "cancelled"; }
+    localStorage.setItem("demo_penghapusan_queue", JSON.stringify(arr)); renderPage("input");
+  }
+  toast("Pengajuan hapus dibatalkan.","info");
+}
+async function _executeHapus(e){
+  const rec = e.rec_json ? JSON.parse(e.rec_json) : null;
+  if (IS_LIVE && sb){
+    if (e.target_table === "buku_besar_tahun"){
+      const t = e.target_id;
+      const { error } = await sb.from("buku_besar").delete().gte("tanggal", t+"-01-01").lte("tanggal", t+"-12-31");
+      if (error) throw error;
+    } else {
+      const { error } = await sb.from(e.target_table).delete().eq("id", e.target_id);
+      if (error) throw error;
+    }
+    if (e.target_table === "pelunasan_pinjaman" && rec) await _bbDeletePelunasanJournal(rec);
+    if (e.target_table === "simpanan_wajib_bulanan" && rec){
+      const want = _journalRowsSimpananWajib(rec); const nb = want.length ? want[0].no_bukti : "";
+      const sib = simpananWajibBulananRows().some(x => _journalRowsSimpananWajib(x).some(w => w.no_bukti === nb));
+      if (nb) await _bbDeleteJournalSet(nb, want, sib);
+    }
+  } else {
+    const keyMap = { pengajuan_pinjaman:"demo_pengajuan_pinjaman", buku_besar:"demo_buku_besar", pinjaman:"demo_pinjaman", pelunasan_pinjaman:"demo_pelunasan_pinjaman", simpanan_wajib_bulanan:"demo_simpanan_wajib_bulanan" };
+    if (e.target_table === "buku_besar_tahun"){
+      let arr = loadArr("demo_buku_besar");
+      arr = arr.filter(b => (b.tanggal||"").slice(0,4) !== String(e.target_id));
+      localStorage.setItem("demo_buku_besar", JSON.stringify(arr));
+    } else {
+      const key = keyMap[e.target_table];
+      if (key){ let arr = loadArr(key); arr = arr.filter(x=>String(x.id)!==String(e.target_id)); localStorage.setItem(key, JSON.stringify(arr)); }
+    }
+    if (e.target_table === "pelunasan_pinjaman" && rec) await _bbDeletePelunasanJournal(rec);
+    if (e.target_table === "simpanan_wajib_bulanan" && rec){
+      const want = _journalRowsSimpananWajib(rec); const nb = want.length ? want[0].no_bukti : "";
+      if (nb) await _bbDeleteJournalSet(nb, want, false);
+    }
+  }
+}
+function renderAntrianPenghapusan(){
+  const list = penghapusanQueueRows().filter(x => x.status === "pending" || x.status === "mgr_ok");
+  if (!list.length) return '<p style="color:var(--muted);font-size:13px">Tidak ada antrian penghapusan menunggu.</p>';
+  const isMgr = currentUser && ["manager","admin"].includes(currentUser.role);
+  const isBend = currentUser && ["bendahara","admin"].includes(currentUser.role);
+  const row = e => {
+    const st = e.status || "pending";
+    const badge = st === "pending" ? `<span class="badge" style="background:#f59e0b;color:#fff">Menunggu Manager</span>`
+      : st === "mgr_ok" ? `<span class="badge badge-success">✓ Manager · Menunggu Bendahara</span>` : `<span class="badge">${st}</span>`;
+    let aksi = "";
+    if (st === "pending") aksi = isMgr ? `<button class="btn btn-success btn-sm" onclick="approveHapusManager('${e.id}')">Setujui (Manager)</button> ` : `<span style="color:var(--muted);font-size:12px">Menunggu Manager</span> `;
+    else if (st === "mgr_ok") aksi = isBend ? `<button class="btn btn-danger btn-sm" onclick="approveHapusBendahara('${e.id}')">Hapus (Bendahara)</button> ` : `<span style="color:var(--muted);font-size:12px">Menunggu Bendahara</span> `;
+    aksi += `<button class="btn btn-ghost btn-sm" onclick="batalHapus('${e.id}')">Batal</button>`;
+    return `<tr><td>${escapeHtml(e.label||"")}</td><td><code>${escapeHtml(e.target_table||"")}</code></td><td>${escapeHtml(e.alasan||"")}</td><td>${badge}</td><td>${aksi}</td></tr>`;
+  };
+  return `<div class="table-wrap"><table style="font-size:12px"><thead><tr><th>Data</th><th>Tabel</th><th>Alasan</th><th>Status</th><th>Aksi</th></tr></thead><tbody>${list.map(row).join("")}</tbody></table></div>`;
+}
 
 async function hapusPengajuan(id){
-  if (!_staffOnly()){ toast("Hanya admin/bendahara.","error"); return; }
+  if (!_staffOnly()){ toast("Hanya admin/bendahara/manager.","error"); return; }
   const alasan = _alasanHapus("pengajuan"); if (alasan===null) return;
-  if (!confirm("HAPUS PERMANEN pengajuan #"+id+"?\nAlasan: "+alasan+"\nData keluar dari antrian & tidak masuk pembukuan.")) return;
-  if (IS_LIVE && sb){
-    try { const { error } = await sb.from("pengajuan_pinjaman").delete().eq("id", id); if (error) throw error;
-      toast("Pengajuan dihapus. Alasan: "+alasan,"success"); await syncFromSupabase(); renderPage("input");
-    } catch(err){ toast("Gagal hapus: "+(err.message||err),"error"); }
-  } else {
-    let arr = loadArr("demo_pengajuan_pinjaman");
-    arr = arr.filter(x=>String(x.id)!==String(id));
-    localStorage.setItem("demo_pengajuan_pinjaman", JSON.stringify(arr));
-    toast("(Demo) Pengajuan dihapus. Alasan: "+alasan,"success"); renderPage("input");
+  if (!confirm("AJUKAN hapus pengajuan #"+id+"?\nAlasan: "+alasan+"\n\nPenghapusan butuh persetujuan Manager LALU Bendahara sebelum dieksekusi.")) return;
+  if (await requestHapus("pengajuan_pinjaman", id, "Pengajuan #"+id, alasan)){
+    toast("Pengajuan hapus dibuat — menunggu persetujuan Manager & Bendahara.","success");
+    if (IS_LIVE && sb) await syncFromSupabase();
+    renderPage("input");
   }
 }
 async function hapusBukuBesar(id){
-  if (!_staffOnly()){ toast("Hanya admin/bendahara.","error"); return; }
+  if (!_staffOnly()){ toast("Hanya admin/bendahara/manager.","error"); return; }
   const alasan = _alasanHapus("transaksi buku besar"); if (alasan===null) return;
-  if (!confirm("HAPUS PERMANEN transaksi #"+id+"?\nAlasan: "+alasan)) return;
-  if (IS_LIVE && sb){
-    try { const { error } = await sb.from("buku_besar").delete().eq("id", id); if (error) throw error;
-      toast("Transaksi dihapus. Alasan: "+alasan,"success"); await syncFromSupabase(); renderPage("input");
-    } catch(err){ toast("Gagal hapus: "+(err.message||err),"error"); }
-  } else {
-    let arr = loadArr("demo_buku_besar");
-    arr = arr.filter(x=>String(x.id)!==String(id));
-    localStorage.setItem("demo_buku_besar", JSON.stringify(arr));
-    toast("(Demo) Transaksi dihapus. Alasan: "+alasan,"success"); renderPage("input");
+  if (!confirm("AJUKAN hapus transaksi Buku Besar #"+id+"?\nAlasan: "+alasan+"\n\nButuh persetujuan Manager LALU Bendahara.")) return;
+  if (await requestHapus("buku_besar", id, "Transaksi BB #"+id, alasan)){
+    toast("Pengajuan hapus dibuat — menunggu Manager & Bendahara.","success");
+    if (IS_LIVE && sb) await syncFromSupabase();
+    renderPage("input");
   }
 }
 async function hapusPinjaman(id){
-  if (!_staffOnly()){ toast("Hanya admin/bendahara.","error"); return; }
+  if (!_staffOnly()){ toast("Hanya admin/bendahara/manager.","error"); return; }
   const alasan = _alasanHapus("data pinjaman"); if (alasan===null) return;
-  if (!confirm("HAPUS PERMANEN data pinjaman #"+id+"?\nAlasan: "+alasan)) return;
-  if (IS_LIVE && sb){
-    try { const { error } = await sb.from("pinjaman").delete().eq("id", id); if (error) throw error;
-      toast("Data pinjaman dihapus. Alasan: "+alasan,"success"); await syncFromSupabase(); renderPage("input");
-    } catch(err){ toast("Gagal hapus: "+(err.message||err),"error"); }
-  } else {
-    let arr = loadArr("demo_pinjaman");
-    arr = arr.filter(x=>String(x.id)!==String(id));
-    localStorage.setItem("demo_pinjaman", JSON.stringify(arr));
-    toast("(Demo) Data pinjaman dihapus. Alasan: "+alasan,"success"); renderPage("input");
+  if (!confirm("AJUKAN hapus data pinjaman #"+id+"?\nAlasan: "+alasan+"\n\nButuh persetujuan Manager LALU Bendahara.")) return;
+  if (await requestHapus("pinjaman", id, "Pinjaman #"+id, alasan)){
+    toast("Pengajuan hapus dibuat — menunggu Manager & Bendahara.","success");
+    if (IS_LIVE && sb) await syncFromSupabase();
+    renderPage("input");
   }
 }
 async function hapusPelunasan(id){
-  if (!_staffOnly()){ toast("Hanya admin/bendahara.","error"); return; }
+  if (!_staffOnly()){ toast("Hanya admin/bendahara/manager.","error"); return; }
   const alasan = _alasanHapus("pelunasan"); if (alasan===null) return;
-  if (!confirm("HAPUS pelunasan #"+id+"?\nAlasan: "+alasan+"\nJurnal Buku Besar terkait juga akan dihapus.")) return;
-  const rec = pelunasanRowsRaw().find(x=>String(x.id)===String(id));
-  if (IS_LIVE && sb){
-    try { const { error } = await sb.from("pelunasan_pinjaman").delete().eq("id", id); if (error) throw error;
-      if (rec){ await _bbDeletePelunasanJournal(rec); }
-      toast("Pelunasan + jurnal Buku Besar terkait dihapus. Alasan: "+alasan,"success"); await syncFromSupabase(); renderPage("input");
-    } catch(err){ toast("Gagal hapus: "+(err.message||err),"error"); }
-  } else {
-    let arr = loadArr("demo_pelunasan_pinjaman");
-    arr = arr.filter(x=>String(x.id)!==String(id));
-    localStorage.setItem("demo_pelunasan_pinjaman", JSON.stringify(arr));
-    if (rec){ await _bbDeletePelunasanJournal(rec); }
-    toast("(Demo) Pelunasan + jurnal terkait dihapus. Alasan: "+alasan,"success"); renderPage("input");
+  if (!confirm("AJUKAN hapus pelunasan #"+id+"?\nAlasan: "+alasan+"\nJurnal Buku Besar terkait akan dihapus saat dieksekusi.\n\nButuh persetujuan Manager LALU Bendahara.")) return;
+  if (await requestHapus("pelunasan_pinjaman", id, "Pelunasan #"+id, alasan)){
+    toast("Pengajuan hapus pelunasan dibuat — menunggu Manager & Bendahara.","success");
+    if (IS_LIVE && sb) await syncFromSupabase();
+    renderPage("input");
   }
 }
 
@@ -2774,7 +2926,7 @@ async function hapusPelunasan(id){
 function _sisaPokokPengajuan(pengId){
   const peng = pengajuanRowsRaw().find(p=>String(p.id)===String(pengId));
   const pokok = Number(peng&&peng.pokok)||0;
-  const paid = pelunasanRowsRaw().filter(r=>String(r.pengajuan_id)===String(pengId)).reduce((s,r)=>s+(Number(r.jumlah)||0),0);
+  const paid = pelunasanEffectiveRows().filter(r=>String(r.pengajuan_id)===String(pengId)).reduce((s,r)=>s+(Number(r.jumlah)||0),0);
   return Math.max(0, pokok - paid);
 }
 function _monthsBetween(tglA, tglB){
@@ -2987,26 +3139,13 @@ async function importSimpananWajib(){
 }
 async function hapusSimpananWajib(id){
   if (!id) return;
-  if (!_staffOnly()){ toast("Hanya admin/bendahara.","error"); return; }
-  if (!confirm("Hapus setoran simpanan wajib ini?\nJurnal Buku Besar terkait juga akan dihapus.")) return;
-  const all = simpananWajibBulananRows();
-  const rec = all.find(r=>String(r.id)===String(id));
-  let nb="", want=[], sib=false;
-  if (rec){
-    want=_journalRowsSimpananWajib(rec); nb=want.length?want[0].no_bukti:"";
-    sib=all.some(x=>String(x.id)!==String(id) && _journalRowsSimpananWajib(x).some(w=>w.no_bukti===nb));
-  }
-  if (IS_LIVE && sb){
-    const { error } = await sb.from("simpanan_wajib_bulanan").delete().eq("id", id);
-    if (error){ toast("Gagal hapus: "+error.message,"error"); return; }
-    if (nb) await _bbDeleteJournalSet(nb, want, sib);
-    toast("Setoran + jurnal Buku Besar terkait dihapus.","success"); await syncFromSupabase();
-  } else {
-    let arr=loadArr("demo_simpanan_wajib_bulanan");
-    arr=arr.filter(r=>String(r.id)!==String(id));
-    localStorage.setItem("demo_simpanan_wajib_bulanan", JSON.stringify(arr));
-    if (nb) await _bbDeleteJournalSet(nb, want, sib);
-    toast("Setoran + jurnal terkait dihapus.","success"); renderPage("input");
+  if (!_staffOnly()){ toast("Hanya admin/bendahara/manager.","error"); return; }
+  const alasan = _alasanHapus("setoran simpanan wajib"); if (alasan===null) return;
+  if (!confirm("AJUKAN hapus setoran simpanan wajib #"+id+"?\nAlasan: "+alasan+"\nJurnal Buku Besar terkait akan dihapus saat dieksekusi.\n\nButuh persetujuan Manager LALU Bendahara.")) return;
+  if (await requestHapus("simpanan_wajib_bulanan", id, "Setoran SW #"+id, alasan)){
+    toast("Pengajuan hapus dibuat — menunggu Manager & Bendahara.","success");
+    if (IS_LIVE && sb) await syncFromSupabase();
+    renderPage("input");
   }
 }
 function renderRiwayatSimpananWajib(){
@@ -3062,6 +3201,60 @@ function renderRiwayatPinjaman(){
     rows.map(p=>'<tr><td>'+(p.bulan||'')+'</td><td>'+(p.tahun||'')+'</td><td>'+(p.kategori||'')+'</td><td class="num">'+fmtIDR(Number(p.nilai)||0)+'</td><td>'+(p.id?'<button class="btn btn-del btn-sm" title="Hapus" onclick="hapusPinjaman('+p.id+')">🗑</button>':'')+'</td></tr>').join('')+
     '</tbody></table></div>';
 }
+/* ===== V3.60 Task 5c: Pelunasan two-step (Manager -> Bendahara) ===== */
+function pelunasanEffectiveRows(){ return pelunasanRowsRaw().filter(r => r.status === "confirmed" || !r.status); }
+async function approvePelunasanManager(id){
+  if (!currentUser || !["manager","admin"].includes(currentUser.role)){ toast("Persetujuan tahap 1 hanya Manager/Admin.","error"); return; }
+  const pel = pelunasanRowsRaw().find(x=>String(x.id)===String(id));
+  if (!pel){ toast("Pelunasan tidak ditemukan.","error"); return; }
+  if (pel.status !== "pending"){ toast("Pelunasan sudah diproses.","info"); return; }
+  if (IS_LIVE && sb){
+    const { error } = await sb.from("pelunasan_pinjaman").update({ manager_approved_by: currentUser.id, manager_approved_at: new Date().toISOString(), status:"mgr_ok" }).eq("id", id);
+    if (error){ if (/manager_approved|status/i.test(error.message||"")) toast("Kolom persetujuan pelunasan belum ada. Jalankan SQL migrasi v3.60.","error"); else toast("Gagal: "+error.message,"error"); return; }
+    await syncFromSupabase(); renderPage("input");
+  } else {
+    const arr = loadArr("demo_pelunasan_pinjaman"); const it = arr.find(x=>String(x.id)===String(id));
+    if (it){ it.manager_approved_by = currentUser.id; it.manager_approved_at = new Date().toISOString(); it.status = "mgr_ok"; }
+    localStorage.setItem("demo_pelunasan_pinjaman", JSON.stringify(arr)); renderPage("input");
+  }
+  toast("Pelunasan disetujui Manager — menunggu Bendahara.","success");
+}
+async function confirmPelunasanBendahara(id){
+  if (!currentUser || !["bendahara","admin"].includes(currentUser.role)){ toast("Konfirmasi hanya Bendahara/Admin.","error"); return; }
+  const pel = pelunasanRowsRaw().find(x=>String(x.id)===String(id));
+  if (!pel){ toast("Pelunasan tidak ditemukan.","error"); return; }
+  if (pel.status !== "mgr_ok"){ toast("Belum disetujui Manager. Manager harus approve lebih dahulu.","error"); return; }
+  const peng = pengajuanRowsRaw().find(p=>String(p.id)===String(pel.pengajuan_id)) || {};
+  try {
+    if (IS_LIVE && sb){
+      const { error } = await sb.from("pelunasan_pinjaman").update({ status:"confirmed", approved_by: currentUser.id, approved_at: new Date().toISOString() }).eq("id", id);
+      if (error){ if (/status|approved_by/i.test(error.message||"")) toast("Kolom status pelunasan belum ada. Jalankan SQL migrasi v3.60.","error"); else toast("Gagal: "+error.message,"error"); return; }
+      await _bbInsertRows(_journalRowsPelunasan(pel, peng));
+      toast("Pelunasan dikonfirmasi — jurnal Buku Besar tercatat.","success");
+      await syncFromSupabase(); renderPage("input");
+    } else {
+      const arr = loadArr("demo_pelunasan_pinjaman"); const it = arr.find(x=>String(x.id)===String(id));
+      if (it){ it.status = "confirmed"; it.approved_by = currentUser.id; it.approved_at = new Date().toISOString(); }
+      localStorage.setItem("demo_pelunasan_pinjaman", JSON.stringify(arr));
+      await _bbInsertRows(_journalRowsPelunasan(pel, peng));
+      toast("(Demo) Pelunasan dikonfirmasi — jurnal tercatat.","success"); renderPage("input");
+    }
+  } catch(err){ toast("Gagal konfirmasi: "+(err.message||err),"error"); }
+}
+function renderAntrianPelunasan(){
+  const list = pelunasanRowsRaw().filter(x => x.status === "pending" || x.status === "mgr_ok");
+  if (!list.length) return '<p style="color:var(--muted);font-size:13px">Tidak ada pelunasan menunggu persetujuan.</p>';
+  const isMgr = currentUser && ["manager","admin"].includes(currentUser.role);
+  const isBend = currentUser && ["bendahara","admin"].includes(currentUser.role);
+  const row = e => {
+    const st = e.status || "pending";
+    const badge = st === "pending" ? `<span class="badge" style="background:#f59e0b;color:#fff">Menunggu Manager</span>` : `<span class="badge badge-success">✓ Manager · Menunggu Bendahara</span>`;
+    const aksi = st === "pending" ? (isMgr ? `<button class="btn btn-success btn-sm" onclick="approvePelunasanManager('${e.id}')">Setujui (Manager)</button>` : `<span style="color:var(--muted);font-size:12px">Menunggu Manager</span>`)
+      : (isBend ? `<button class="btn btn-primary btn-sm" onclick="confirmPelunasanBendahara('${e.id}')">Konfirmasi (Bendahara)</button>` : `<span style="color:var(--muted);font-size:12px">Menunggu Bendahara</span>`);
+    return `<tr><td>${fmtTgl(e.tanggal)}</td><td>${escapeHtml(e.nama||e.anggota_id||"")}</td><td class="num">${fmtIDR(Number(e.jumlah)||0)}</td><td>${badge}</td><td>${aksi}</td></tr>`;
+  };
+  return `<div class="table-wrap"><table style="font-size:12px"><thead><tr><th>Tgl</th><th>Anggota</th><th class="num">Jumlah</th><th>Status</th><th>Aksi</th></tr></thead><tbody>${list.map(row).join("")}</tbody></table></div>`;
+}
 function renderRiwayatPelunasan(){
   const all = pelunasanRowsRaw();
   const rows = all.slice().sort((a,b)=> new Date(b.tanggal||0)-new Date(a.tanggal||0)).slice(0,30);
@@ -3114,16 +3307,25 @@ async function _submitPelunasanImpl(e){
     nama: peng.nama || ag.nama || "",
     bulan, tahun,
     tanggal: tgl, jumlah,
-    keterangan: f.keterangan.value || ""
+    keterangan: f.keterangan.value || "",
+    status: "pending", manager_approved_by: null
   };
-  const saved = await saveRecord("pelunasan_pinjaman", data, "Pelunasan");
-  if (!saved) return;                         // simpan gagal: jangan tulis jurnal & jangan tampilkan sukses
-  // auto-jurnal ke Buku Besar (Dr Kas = pokok+jasa, Cr Piutang = pokok, Cr Pendapatan Jasa = jasa)
-  let jurnalOk = true;
-  try { jurnalOk = (await _bbInsertRows(_journalRowsPelunasan(data, peng))) !== false; }
-  catch(e){ jurnalOk = false; console.warn("jurnal pelunasan gagal:", e); toast("Pelunasan tersimpan, tapi jurnal Buku Besar GAGAL: "+(e&&e.message||e)+". Buka Console (F12) untuk detail.","error"); }
-  if (jurnalOk) toast("Pelunasan tersimpan. Sisa pokok: "+fmtIDR(Math.max(0,sisaPokok-jumlah))+".","success");
-  else toast("Pelunasan tersimpan TETAPI jurnal Buku Besar belum tercatat. Hubungi admin sebelum menginput ulang.","error");
+  let saved = await saveRecord("pelunasan_pinjaman", data, "Pelunasan");
+  if (!saved && IS_LIVE && sb){
+    // V3.60 fallback: kolom status/manager_approved belum ada (SQL migrasi belum dijalankan)
+    const legacy = Object.assign({}, data); delete legacy.status; delete legacy.manager_approved_by;
+    saved = await saveRecord("pelunasan_pinjaman", legacy, "Pelunasan");
+    if (saved){
+      try { await _bbInsertRows(_journalRowsPelunasan(data, peng)); } catch(e){ console.warn("jurnal fallback:", e); }
+      toast("Pelunasan tersimpan (mode lama). Jalankan SQL migrasi v3.60 untuk mengaktifkan two-step approval.","success");
+      f.reset(); updatePelunasanSisaInfo();
+      const _w=document.getElementById("riwayatPelWrap"); if(_w) _w.innerHTML=renderRiwayatPelunasan();
+      return;
+    }
+  }
+  if (!saved) return;
+  // V3.60 Task 5c: jurnal ditangguhkan — diposting setelah Manager approve LALU Bendahara konfirmasi
+  toast("Pelunasan tersimpan — menunggu persetujuan Manager & Bendahara. Jurnal tercatat setelah disetujui.","success");
   f.reset();
   updatePelunasanSisaInfo();
   const _w=document.getElementById("riwayatPelWrap"); if(_w) _w.innerHTML=renderRiwayatPelunasan();
@@ -3389,9 +3591,9 @@ function _badge(st){
 }
 function pageSisaAngsuran(){
   if (!currentUser) return pageGate("Sisa Angsuran", "Silakan masuk untuk melihat sisa angsuran pinjaman Anda.");
-  const isStaff = ["pengurus","bendahara","admin"].includes(currentUser.role);
+  const isStaff = ["pengurus","bendahara","manager","admin"].includes(currentUser.role);
   const peng = pengajuanRowsRaw().filter(p=>p.status==="disetujui");
-  const pel = pelunasanRowsRaw();
+  const pel = pelunasanEffectiveRows();
   const visible = peng.filter(p => isStaff || String(p.user_id)===String(currentUser.id) || String(p.anggota_id)===String(currentUser.anggota_id||""));
   // V3.57 (#8): helper bln/thn pinjam & lunas
   const blnThnPinjam = p => {
@@ -3440,8 +3642,24 @@ function pageSisaAngsuran(){
   const rowK = r => '<tr class="sa-row" data-nama="'+escAttr(r.p.nama)+'" data-id="'+escAttr(r.p.anggota_id)+'" data-tg="'+r.tanggungan+'"><td>'+escapeHtml(r.p.nama||'-')+'<br><span style="color:var(--muted);font-size:11px">'+escapeHtml(r.p.anggota_id||'')+'</span></td><td class="num">'+fmtIDR(Number(r.p.pokok)||0)+'</td><td class="num">'+fmtIDR(Number(r.p.khusus)||0)+'</td><td>'+(r.p.tenor||0)+' bln</td><td>'+r.bp+'</td><td><strong>'+escapeHtml(r.jt)+'</strong></td><td class="num">'+fmtIDR(r.dibayar)+'</td><td class="num">'+fmtIDR(r.sisa)+'</td><td>'+r.bl+'</td><td>'+_badge(_st(r))+'</td></tr>';
   const headRB = '<tr><th>Anggota</th><th>Jenis</th><th class="num">Pokok</th><th>Tenor</th><th class="num">Angsuran/bln</th><th>Bln/Thn Pinjam</th><th>Angg. ke</th><th class="num">Dibayar</th><th class="num">Sisa Pokok</th><th>Sisa Tenor</th><th>Bln/Thn Lunas</th><th>Status</th></tr>';
   const headK = '<tr><th>Anggota</th><th class="num">Pokok</th><th class="num">Pinj. Khusus</th><th>Tenor</th><th>Bln/Thn Pinjam</th><th>Jatuh Tempo</th><th class="num">Dibayar</th><th class="num">Sisa Pokok</th><th>Bln/Thn Lunas</th><th>Status</th></tr>';
-  const tblRB = arr => arr.length ? '<div class="table-wrap"><table style="font-size:12px"><thead>'+headRB+'</thead><tbody>'+arr.map(rowRB).join('')+'</tbody></table></div>' : '<p style="color:var(--muted);font-size:13px">Tidak ada.</p>';
-  const tblK = arr => arr.length ? '<div class="table-wrap"><table style="font-size:12px"><thead>'+headK+'</thead><tbody>'+arr.map(rowK).join('')+'</tbody></table></div>' : '<p style="color:var(--muted);font-size:13px">Tidak ada.</p>';
+  const totRB = arr => ({
+    pokok: arr.reduce((s,r)=>s+(Number(r.p.pokok)||0),0),
+    ang:   arr.reduce((s,r)=>s+(Number(r.p.angsuran_bln)||0),0),
+    bayar: arr.reduce((s,r)=>s+(Number(r.dibayar)||0),0),
+    sisa:  arr.reduce((s,r)=>s+(Number(r.sisaPokok)||0),0)
+  });
+  const tblRB = arr => arr.length ? '<div class="table-wrap"><table style="font-size:12px"><thead>'+headRB+'</thead><tbody>'+arr.map(rowRB).join('')+'</tbody>'
+    + (()=>{ const t=totRB(arr); return '<tfoot><tr style="font-weight:700;background:var(--primary);color:#fff"><td colspan="2">JUMLAH</td><td class="num">'+fmtIDR(t.pokok)+'</td><td></td><td class="num">'+fmtIDR(t.ang)+'</td><td colspan="2"></td><td class="num">'+fmtIDR(t.bayar)+'</td><td class="num">'+fmtIDR(t.sisa)+'</td><td colspan="2"></td><td></td></tr></tfoot>'; })()
+    + '</table></div>' : '<p style="color:var(--muted);font-size:13px">Tidak ada.</p>';
+  const totK = arr => ({
+    pokok:  arr.reduce((s,r)=>s+(Number(r.p.pokok)||0),0),
+    khusus: arr.reduce((s,r)=>s+(Number(r.p.khusus)||0),0),
+    bayar:  arr.reduce((s,r)=>s+(Number(r.dibayar)||0),0),
+    sisa:   arr.reduce((s,r)=>s+(Number(r.sisa)||0),0)
+  });
+  const tblK = arr => arr.length ? '<div class="table-wrap"><table style="font-size:12px"><thead>'+headK+'</thead><tbody>'+arr.map(rowK).join('')+'</tbody>'
+    + (()=>{ const t=totK(arr); return '<tfoot><tr style="font-weight:700;background:var(--primary);color:#fff"><td>JUMLAH</td><td class="num">'+fmtIDR(t.pokok)+'</td><td class="num">'+fmtIDR(t.khusus)+'</td><td></td><td colspan="2"></td><td class="num">'+fmtIDR(t.bayar)+'</td><td class="num">'+fmtIDR(t.sisa)+'</td><td colspan="2"></td></tr></tfoot>'; })()
+    + '</table></div>' : '<p style="color:var(--muted);font-size:13px">Tidak ada.</p>';
   const splitRB = arr => {
     const bl = arr.filter(r=>!r.lunas), ln = arr.filter(r=>r.lunas);
     return '<div style="margin:10px 0 4px;font-weight:700;color:#b45309">⏳ Belum Lunas ('+bl.length+')</div>'+tblRB(bl)
@@ -3548,7 +3766,7 @@ function cetakUlangBlanko(id){
 /* ===== V3.10: Edit kegiatan lama + btn-del merah + dashboard anggota sistem ===== */
 let editKegiatanId = null;
 function kegiatanRows(){
-  if (IS_LIVE) return DEMO.kegiatan || [];
+  if (IS_LIVE) return liveKegiatan || [];
   const extra = loadArr("demo_kegiatan");
   return [...extra, ...(DEMO.kegiatan||[])].sort((a,b)=>new Date(b.tanggal||0)-new Date(a.tanggal||0));
 }
@@ -3587,7 +3805,7 @@ function cancelEditKegiatan(){
   const kgCxl=$("kgCancelBtn"); if(kgCxl) kgCxl.style.display="none";
 }
 async function deleteKegiatan(id){
-  if (!currentUser || !["admin","bendahara","sekretaris"].includes(currentUser.role)){ toast("Hanya admin/bendahara/sekretaris.","error"); return; }
+  if (!currentUser || !["admin","bendahara","manager","sekretaris"].includes(currentUser.role)){ toast("Hanya admin/bendahara/sekretaris.","error"); return; }
   const k = kegiatanRows().find(x=>String(x.id)===String(id));
   if (!k){ toast("Kegiatan tidak ditemukan.","error"); return; }
   if (!confirm("Hapus kegiatan:\n"+(k.judul||"")+"?")) return;
@@ -3776,7 +3994,7 @@ function convTglBuku(v, tahun){
   return `${tahun}-${mm}-${dd}`;
 }
 function pageUploadBukuBesar(){
-  if (!currentUser || !["bendahara","admin"].includes(currentUser.role)){
+  if (!currentUser || !["bendahara","manager","admin"].includes(currentUser.role)){
     return pageGate("Upload Buku Besar", "Halaman ini khusus untuk Bendahara &amp; Admin.");
   }
   const optTahun = Array.from({length:11},(_,i)=>2020+i).map(y=>`<option value="${y}"${y===2023?' selected':''}>${y}</option>`).join("");
@@ -3939,20 +4157,12 @@ function setLaporanTahun(t){
   toast("Filter laporan diatur ke tahun "+t+". Buka tab Buku Besar untuk melihat.","info");
 }
 async function hapusBukuBesarTahun(tahun){
-  if (!confirm(`Hapus SEMUA transaksi buku besar tahun ${tahun}?\nTindakan ini permanen dan tidak bisa dibatalkan.`)) return;
-  if (IS_LIVE && sb){
-    try {
-      const { error } = await sb.from("buku_besar").delete().gte("tanggal", `${tahun}-01-01`).lte("tanggal", `${tahun}-12-31`);
-      if (error) throw error;
-      toast(`Data buku besar tahun ${tahun} dihapus.`, "success");
-      await syncFromSupabase();
-      renderPage("uploadbukubesar");
-    } catch(err){ toast("Gagal hapus: "+(err.message||err), "error"); }
-  } else {
-    let arr = loadArr("demo_buku_besar");
-    arr = arr.filter(b => (b.tanggal||"").slice(0,4) !== String(tahun));
-    localStorage.setItem("demo_buku_besar", JSON.stringify(arr));
-    toast(`(Demo) Data buku besar tahun ${tahun} dihapus.`, "success");
+  if (!_staffOnly()){ toast("Hanya admin/bendahara/manager.","error"); return; }
+  const alasan = _alasanHapus("semua transaksi buku besar tahun "+tahun); if (alasan===null) return;
+  if (!confirm(`AJUKAN hapus SEMUA transaksi buku besar tahun ${tahun}?\nAlasan: ${alasan}\n\nButuh persetujuan Manager LALU Bendahara sebelum dieksekusi.`)) return;
+  if (await requestHapus("buku_besar_tahun", tahun, "Semua BB tahun "+tahun, alasan)){
+    toast("Pengajuan hapus dibuat — menunggu Manager & Bendahara.","success");
+    if (IS_LIVE && sb) await syncFromSupabase();
     renderPage("uploadbukubesar");
   }
 }
@@ -3960,7 +4170,7 @@ async function hapusBukuBesarTahun(tahun){
 /* ---------- Page: Kegiatan ---------- */
 function pageKegiatan(){
   const all = kegiatanRows();
-  const canInput = currentUser && ["bendahara","admin","sekretaris"].includes(currentUser.role);
+  const canInput = currentUser && ["bendahara","manager","admin","sekretaris"].includes(currentUser.role);
   return `
   <section class="page active">
     <div class="container">
@@ -4301,7 +4511,7 @@ function chatHandle(text){
 }
 function updateChatFabVisibility(){
   const f=$("chatFab"); if(!f) return;
-  const show = !!(currentUser && currentUser.role !== "admin" && currentUser.role !== "bendahara");
+  const show = !!(currentUser && !["admin","pengurus","bendahara","manager"].includes(currentUser.role));
   f.style.display = show ? "" : "none";
   if (!show){ const p=$("chatPanel"); if(p) p.classList.remove("open"); }
 }
@@ -4347,7 +4557,7 @@ setupChatInit();
 let adminChatSub=null, memberChatSub=null;
 let adminUnread={}, chatThreadsCache=[], activeChatThread=null, shownMemberMsgIds=new Set();
 
-function canManageChat(){ return currentUser && ["admin","bendahara"].includes(currentUser.role); }
+function canManageChat(){ return currentUser && ["admin","pengurus","bendahara","manager"].includes(currentUser.role); }
 
 function chatMembersList(){
   let arr;
@@ -4486,7 +4696,7 @@ async function cleanupOldChat(){
 function pageChatAnggota(){
   if (!canManageChat()) return pageGate("Chat Anggota","Halaman ini khusus untuk <b>Admin &amp; Bendahara</b>.");
   return `<section class="page active">
-    <h2><span class="chat-ic"></span> Chat Anggota <span style="font-size:11px;color:var(--muted);font-weight:400;border:1px solid var(--border);border-radius:6px;padding:1px 6px;margin-left:6px">v3.59</span></h2>
+    <h2><span class="chat-ic"></span> Chat Anggota <span style="font-size:11px;color:var(--muted);font-weight:400;border:1px solid var(--border);border-radius:6px;padding:1px 6px;margin-left:6px">v3.60</span></h2>
     <div class="ca-wrap" id="caWrap">
       <div class="ca-list-col">
         <div class="ca-member-bar">
@@ -4682,21 +4892,23 @@ function renderCharts(){
       options:{ responsive:true, plugins:{legend:{position:"right", labels:{boxWidth:10, font:{size:10}}}} }
     });
   }
-  // Pinjaman per kategori
+  // Pinjaman per kategori — V3.60: live (laporanTahun) atau DEMO 2024
   if ($("chartPinjaman")){
-    const pj24 = DEMO.pinjaman.filter(p=>p.tahun===2024);
-    const sum = k => pj24.filter(p=>p.kategori===k).reduce((s,p)=>s+p.nilai,0);
+    const pjSrc = (IS_LIVE && livePinjaman.length) ? livePinjaman : DEMO.pinjaman;
+    const pjY = pjSrc.filter(p=>Number(p.tahun)===laporanTahun);
+    const sum = k => pjY.filter(p=>p.kategori===k).reduce((s,p)=>s+(Number(p.nilai)||0),0);
     chartInstances.pj = new Chart($("chartPinjaman"), {
       type:"bar",
-      data:{ labels:["Anggota","TAD","Khusus"], datasets:[{label:"Total 2024", data:[sum("Anggota"),sum("TAD"),sum("Khusus")], backgroundColor:["#1e3a8a","#facc15","#16a34a"]}] },
-      options:{ responsive:true, plugins:{legend:{display:false}}, scales:{y:{ticks:{callback:v=>"Rp "+(v/1000000).toFixed(0)+"jt"}}} }
+      data:{ labels:["Anggota","TAD","Khusus"], datasets:[{label:"Total "+laporanTahun, data:[sum("Anggota"),sum("TAD"),sum("Khusus")], backgroundColor:["#1e3a8a","#facc15","#16a34a"]}] },
+      options:{ responsive:true, plugins:{legend:{display:false}}, scales:{y:{ticks:{callback:v=>"Rp "+(Math.abs(v)/1000000).toFixed(0)+"jt"}}} }
     });
   }
-  // Tren pinjaman bulanan
+  // Tren pinjaman bulanan — V3.60: live (laporanTahun) atau DEMO 2024
   if ($("chartTrenPinjaman")){
     const bulan = ["Januari","Februari","Maret"];
-    const pj24 = DEMO.pinjaman.filter(p=>p.tahun===2024);
-    const byKat = (k) => bulan.map(b => pj24.filter(p=>p.bulan===b&&p.kategori===k).reduce((s,p)=>s+p.nilai,0));
+    const pjSrc = (IS_LIVE && livePinjaman.length) ? livePinjaman : DEMO.pinjaman;
+    const pjY = pjSrc.filter(p=>Number(p.tahun)===laporanTahun);
+    const byKat = (k) => bulan.map(b => pjY.filter(p=>p.bulan===b&&p.kategori===k).reduce((s,p)=>s+(Number(p.nilai)||0),0));
     chartInstances.tren = new Chart($("chartTrenPinjaman"), {
       type:"line",
       data:{ labels:bulan, datasets:[
@@ -4704,7 +4916,7 @@ function renderCharts(){
         {label:"TAD", data:byKat("TAD"), borderColor:"#facc15", backgroundColor:"rgba(250,204,21,.1)", fill:true},
         {label:"Khusus", data:byKat("Khusus"), borderColor:"#16a34a", backgroundColor:"rgba(22,163,74,.1)", fill:true}
       ]},
-      options:{ responsive:true, plugins:{legend:{position:"bottom"}}, scales:{y:{ticks:{callback:v=>"Rp "+(v/1000000).toFixed(0)+"jt"}}} }
+      options:{ responsive:true, plugins:{legend:{position:"bottom"}}, scales:{y:{ticks:{callback:v=>"Rp "+(Math.abs(v)/1000000).toFixed(0)+"jt"}}} }
     });
   }
   // Evaluasi Tahunan — SHU bersih & Neraca (dari liveLapKeu / seed)
@@ -5387,7 +5599,7 @@ function openAnggotaModal(id){
 }
 function closeAnggotaModal(){ $("anggotaModal").classList.remove("show"); editFotoData = null; }
 async function saveAnggota(){
-  if (!currentUser || !["bendahara","admin"].includes(currentUser.role)){ toast("Hanya bendahara/admin.","error"); return; }
+  if (!currentUser || !["bendahara","manager","admin"].includes(currentUser.role)){ toast("Hanya bendahara/admin.","error"); return; }
   const id = $("anggotaId").value.trim();
   const nama = $("anggotaNama").value.trim();
   if (!id || !nama){ toast("ID dan Nama wajib diisi.","error"); return; }
@@ -5425,7 +5637,7 @@ async function saveAnggota(){
   }
 }
 async function deleteAnggota(id){
-  if (!currentUser || !["bendahara","admin"].includes(currentUser.role)){ toast("Hanya bendahara/admin.","error"); return; }
+  if (!currentUser || !["bendahara","manager","admin"].includes(currentUser.role)){ toast("Hanya bendahara/admin.","error"); return; }
   if (!confirm("Hapus anggota "+id+"? Tindakan ini tidak bisa dibatalkan.")) return;
   if (IS_LIVE && sb){
     try {
@@ -5441,7 +5653,7 @@ async function deleteAnggota(id){
   }
 }
 async function toggleStatusAnggota(id){
-  if (!currentUser || !["bendahara","admin"].includes(currentUser.role)){ toast("Hanya bendahara/admin.","error"); return; }
+  if (!currentUser || !["bendahara","manager","admin"].includes(currentUser.role)){ toast("Hanya bendahara/admin.","error"); return; }
   const rows = anggotaRows();
   const a = rows.find(r => r.id === id);
   if (!a) return;
@@ -5624,7 +5836,7 @@ function pageBlanko(){
           <p style="font-weight:700">PIHAK PERTAMA (Pemberi Pinjaman):</p>
           <div class="form-grid">
             <div class="form-group"><label>Nama</label><input value="${escapeHtml(ketua.nama)}" readonly style="background:var(--light)"></div>
-            <div class="form-group"><label>Jabatan</label><input value="Ketua ${NAMA_KOPERASI}" readonly style="background:var(--light)"></div>
+            <div class="form-group" style="grid-column:1/-1"><label>Jabatan</label><input value="Ketua ${NAMA_KOPERASI}" readonly style="background:var(--light);width:100%;font-weight:700"></div>
             <div class="form-group" style="grid-column:1/-1"><label>Alamat</label><input value="Jl. Nusantara No. 1 Banyuwangi" readonly style="background:var(--light)"></div>
           </div>
           <p style="font-weight:700;margin-top:10px">PIHAK KEDUA (Peminjam):</p>
@@ -5793,7 +6005,7 @@ function cetakBlanko(){
   // V3.39: RINCIAN SISA PINJAMAN — pre-fill dari pinjaman disetujui existing anggota
   const _angId = (currentUser && currentUser.anggota_id) || v("bk_noanggota");
   const _pelByPeng = {};
-  try { pelunasanRowsRaw().forEach(pl => { _pelByPeng[pl.pengajuan_id] = (_pelByPeng[pl.pengajuan_id]||0) + (Number(pl.jumlah)||0); }); } catch(e){}
+  try { pelunasanEffectiveRows().forEach(pl => { _pelByPeng[pl.pengajuan_id] = (_pelByPeng[pl.pengajuan_id]||0) + (Number(pl.jumlah)||0); }); } catch(e){}
   let _exPeng = [];
   try { _exPeng = pengajuanRowsRaw().filter(p => p && p.status==="disetujui"
         && String(p.id)!==String(blankoSavedId)
@@ -5976,7 +6188,7 @@ function lapKeuRows(){
 }
 function renderLapKeuList(){
   const rows = lapKeuRows().slice().sort((a,b)=>b.tahun-a.tahun);
-  const canManage = currentUser && ["admin","bendahara"].includes(currentUser.role);
+  const canManage = currentUser && ["admin","bendahara","manager"].includes(currentUser.role);
   if (!rows.length) return "<p style='color:var(--muted)'>Belum ada laporan tersimpan.</p>";
   return `<div class="table-wrap"><table class="table-fin">
     <thead><tr><th>Tahun</th><th class="num">Total Aktiva</th><th class="num">Kewajiban</th><th class="num">Ekuitas</th><th class="num">SHU Bersih</th><th>File</th>${canManage?'<th>Aksi</th>':''}</tr></thead>
@@ -6213,11 +6425,12 @@ async function syncFromSupabase(){
       return all;
     } catch(e){ return null; }
   };
-  const [anggota, kegiatan, shuItems, neracaItems, pinjaman, settings, bukuBesar, pengurus, lapKeu, pengajuan, pelunasan, simpananWajib] = await Promise.all([
+  const [anggota, kegiatan, shuItems, neracaItems, pinjaman, settings, bukuBesar, pengurus, lapKeu, pengajuan, pelunasan, simpananWajib, penghapusanQueue] = await Promise.all([
     fetchTable("anggota"), fetchTable("kegiatan"), fetchTable("shu_items"),
     fetchTable("neraca_items"), fetchTable("pinjaman"), fetchTable("settings"),
     fetchTable("buku_besar"), fetchTable("pengurus"), fetchTable("laporan_keuangan"),
-    fetchTable("pengajuan_pinjaman"), fetchTable("pelunasan_pinjaman"), fetchTable("simpanan_wajib_bulanan")
+    fetchTable("pengajuan_pinjaman"), fetchTable("pelunasan_pinjaman"), fetchTable("simpanan_wajib_bulanan"),
+    fetchTable("penghapusan_queue")
   ]);
   let changed = false;
   // ANGGOTA
@@ -6283,6 +6496,7 @@ async function syncFromSupabase(){
   }
   // PELUNASAN PINJAMAN (angsuran bulanan anggota — untuk sisa angsuran)
   if (pelunasan){ livePelunasan = pelunasan; if (pelunasan.length) changed = true; }
+  livePenghapusanQueue = penghapusanQueue || [];
   // SETTINGS → profile
   if (settings && settings.length){
     const map = {}; settings.forEach(s => map[s.key]=s.value);
