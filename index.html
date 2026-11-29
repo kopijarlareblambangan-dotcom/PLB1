@@ -1542,6 +1542,7 @@ function renderPage(page){
 /* ---------- Page: Beranda ---------- */
 /* ===== V3.60.2: Widget Detail Evaluasi Laporan Keuangan di Dashboard ===== */
 function renderDashboardEvaluasi(){
+  if(!currentUser) return ""; // V3.60.3: Detail Evaluasi Tahunan hanya tampil utk yang sudah login
   const rows=lapKeuRows().slice().sort((a,b)=>a.tahun-b.tahun);
   if(!rows.length) return "";
   const latest=rows[rows.length-1];
