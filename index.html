@@ -4231,18 +4231,75 @@ function pageUploadBukuBesar(){
           <div class="form-group" style="grid-column:1/-1"><label>File Excel (.xlsx)</label><input type="file" id="ubb_file" accept=".xlsx" onchange="parseBukuBesarXlsx(this.files[0])"></div>
         </div>
         <div id="ubbPreview" style="display:none;margin-top:14px"></div>
+        <div id="ubbRemediasi"></div>
         <div style="margin-top:14px;display:flex;gap:12px;flex-wrap:wrap;align-items:center">
           <button class="btn btn-primary" id="ubbImportBtn" disabled onclick="importBukuBesar()">📥 Impor ke Buku Besar</button>
           <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:400;cursor:pointer"><input type="checkbox" id="ubb_replace" checked> Ganti (hapus &amp; timpa data tahun ini)</label>
         </div>
         <p style="font-size:11px;color:var(--muted);margin-top:8px">Format: sheet dengan baris header <code>KU · KB · TGL · NB · KP · SUB · D · K · UR</code> (TGL: DD-MM-YY). Tahun diatur dari selector di atas (tanggal transaksi dipakai dd-mm, tahun dari selector). Baris dengan D=0 &amp; K=0 dilewati. Maks ~5000 baris/impor.</p>
       </div>
+      ${renderStandarKPRef()}
       <div class="card" style="margin-top:14px">
         <h3>📚 Daftar Buku Besar per Tahun</h3>
         ${renderDaftarBukuBesarTahun()}
       </div>
     </div>
   </section>`;
+}
+/* ===== V3.60.7: Standarisasi Kode Perkiraan (KP) — validasi & remediasi mapping + referensi standar ===== */
+let ubbKPMapping = {};
+const KP_KELOMPOK_ORDER = ["Aktiva Lancar","Aktiva Tetap","Ekuitas Anggota","Ekuitas","Kewajiban Lain","Pendapatan","Beban"];
+function kpStandarOptions(){
+  let o='<option value="">— lewati / abaikan baris —</option>';
+  KP_KELOMPOK_ORDER.forEach(kel=>{
+    const opts=Object.entries(CHART_OF_ACCOUNTS).filter(([k,v])=>v.kel===kel);
+    if(opts.length){ o+='<optgroup label="'+escapeHtml(kel)+'">'+opts.map(([k,v])=>'<option value="'+k+'">'+k+' — '+escapeHtml(v.nama)+'</option>').join('')+'</optgroup>'; }
+  });
+  return o;
+}
+function renderStandarKPRef(){
+  const cnt=Object.keys(CHART_OF_ACCOUNTS).length;
+  return '<div class="card" style="margin-top:14px"><details open><summary style="cursor:pointer;font-size:14px;font-weight:600">📋 Standar Kode Perkiraan (KP) — '+cnt+' kode wajib</summary>'
+    +'<p style="font-size:12px;color:var(--muted);margin:8px 0">Semua transaksi Buku Besar <strong>harus</strong> memakai kode KP dari daftar standar ini. Saat upload Excel, kode di luar daftar akan ditandai & harus dipetakan ke kode standar sebelum diimpor.</p>'
+    +'<div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button class="btn btn-ghost btn-sm" onclick="downloadStandarKPXLSX()">📥 Download Template Standar KP (.xlsx)</button></div>'
+    +'<div class="table-wrap"><table style="font-size:12px"><thead><tr><th>Kelompok</th><th>KP</th><th>Nama Akun</th><th>Normal</th></tr></thead><tbody>'
+    +KP_KELOMPOK_ORDER.map(kel=>Object.entries(CHART_OF_ACCOUNTS).filter(([k,v])=>v.kel===kel).map(([k,v])=>'<tr><td>'+escapeHtml(v.kel)+'</td><td><code>'+k+'</code></td><td>'+escapeHtml(v.nama)+'</td><td>'+v.normal+'</td></tr>').join('')).join('')
+    +'</tbody></table></div></details></div>';
+}
+function downloadStandarKPXLSX(){
+  if(typeof XLSX==="undefined"){ toast("Library Excel belum termuat. Refresh halaman.","error"); return; }
+  const aoa=[["Kelompok","KP","Nama Akun","Normal","Keterangan"]];
+  KP_KELOMPOK_ORDER.forEach(kel=>Object.entries(CHART_OF_ACCOUNTS).filter(([k,v])=>v.kel===kel).forEach(([k,v])=>aoa.push([v.kel,k,v.nama,v.normal,"Saldo normal "+v.normal+" — kelompok "+v.kel])));
+  const ws=XLSX.utils.aoa_to_sheet(aoa); ws["!cols"]=[{wch:20},{wch:10},{wch:38},{wch:8},{wch:34}];
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,"Standar KP");
+  XLSX.writeFile(wb,"Standar_Kode_Perkiraan_KP.xlsx");
+  toast("Template Standar KP terdownload.","success");
+}
+function detectUnknownKP(rows){
+  const m={};
+  rows.forEach(r=>{ const kp=String(r.kp||"").trim(); if(kp && !CHART_OF_ACCOUNTS[kp] && !CHART_OF_ACCOUNTS[kp.split(".")[0]]){ m[kp]=(m[kp]||0)+1; } });
+  return Object.entries(m).map(([kp,count])=>({kp,count})).sort((a,b)=>b.count-a.count);
+}
+function setKPMap(sel){ const kp=sel.getAttribute("data-kp"); if(kp) ubbKPMapping[kp]=sel.value; }
+function renderRemediasiKP(unknowns){
+  if(!unknowns.length) return '';
+  const total=unknowns.reduce((s,u)=>s+u.count,0);
+  let h='<div style="background:#fff7ed;border:1px solid #fb923c;border-radius:8px;padding:12px;margin-top:10px">'
+    +'<div style="font-weight:700;color:#c2410c;margin-bottom:6px">⚠️ '+unknowns.length+' kode KP tidak standar ('+total+' baris) — perlu dipetakan</div>'
+    +'<p style="font-size:12px;color:#9a3412;margin:0 0 8px">Petakan setiap kode ke kode standar (diterapkan ke semua baris). Baris dengan kode <strong>tidak dipetakan</strong> akan diabaikan saat impor.</p>'
+    +'<div class="table-wrap"><table style="font-size:12px"><thead><tr><th>Kode di Excel</th><th>Baris</th><th>Petakan ke standar</th></tr></thead><tbody>'
+    +unknowns.map(u=>'<tr><td><code style="background:#fee2e2;color:#b91c1c;padding:2px 6px;border-radius:4px">'+escapeHtml(u.kp)+'</code></td><td style="text-align:center">'+u.count+'</td><td><select data-kp="'+escapeHtml(u.kp)+'" onchange="setKPMap(this)" style="width:100%;padding:4px;border:1px solid var(--border);border-radius:6px;font-size:12px">'+kpStandarOptions()+'</select></td></tr>').join('')
+    +'</tbody></table></div></div>';
+  return h;
+}
+function applyKPMapping(rows){
+  const mapped=[], skipped=[];
+  rows.forEach(r=>{ const kp=String(r.kp||"").trim();
+    if(CHART_OF_ACCOUNTS[kp] || CHART_OF_ACCOUNTS[kp.split(".")[0]]){ mapped.push(r); }
+    else if(ubbKPMapping[kp]){ const nk=ubbKPMapping[kp]; r.kp=nk; r.akun=(CHART_OF_ACCOUNTS[nk]&&CHART_OF_ACCOUNTS[nk].nama)||nk; mapped.push(r); }
+    else { skipped.push(r); }
+  });
+  return {mapped, skipped};
 }
 function parseBukuBesarXlsx(file){
   if (!file) return;
@@ -4296,6 +4353,9 @@ function parseBukuBesarXlsx(file){
         if (parsed.length >= 50000) break;
       }
       ubbParsedRows = parsed;
+      ubbKPMapping = {};
+      const _unknowns = detectUnknownKP(parsed);
+      const _rem = $("ubbRemediasi"); if (_rem) _rem.innerHTML = renderRemediasiKP(_unknowns);
       const totD = parsed.reduce((s,x)=>s+x.debet,0);
       const totK = parsed.reduce((s,x)=>s+x.kredit,0);
       const prev = $("ubbPreview");
@@ -4327,7 +4387,8 @@ async function importBukuBesar(){
         const { error: eDel } = await sb.from("buku_besar").delete().gte("tanggal", `${tahun}-01-01`).lte("tanggal", `${tahun}-12-31`);
         if (eDel){ toast("Gagal hapus data lama: "+eDel.message, "error"); return; }
       }
-      const payload = ubbParsedRows.map(r => ({
+      const _imp = applyKPMapping(ubbParsedRows);
+      const payload = _imp.mapped.map(r => ({
         ku:r.ku, kb:r.kb||null, tanggal:r.tanggal, no_bukti:r.no_bukti||null,
         uraian:r.uraian||null, kp:r.kp||null, sub:r.sub||null, akun:r.akun,
         debet:r.debet, kredit:r.kredit, created_by: currentUser.id
@@ -4340,15 +4401,16 @@ async function importBukuBesar(){
         if (error){ toast(`Gagal impor (baris ${i+1}-${i+chunk.length}): ${error.message}`, "error"); return; }
         inserted += chunk.length;
       }
-      toast(`✅ ${inserted} transaksi tahun ${tahun} berhasil diimpor.`, "success");
+      toast(`✅ ${_imp.mapped.length} transaksi tahun ${tahun} diimpor${_imp.skipped.length?". ⚠️ "+_imp.skipped.length+" baris KP tidak standar diabaikan":""}.`, "success");
       await syncFromSupabase();
     } else {
       let arr = loadArr("demo_buku_besar");
       if (replace){ arr = arr.filter(b => (b.tanggal||"").slice(0,4) !== String(tahun)); }
       const now = new Date().toISOString();
-      ubbParsedRows.forEach((r,i) => arr.push({ ...r, id: Date.now()+i, created_by: currentUser.id, created_at: now }));
+      const _imp = applyKPMapping(ubbParsedRows);
+      _imp.mapped.forEach((r,i) => arr.push({ ...r, id: Date.now()+i, created_by: currentUser.id, created_at: now }));
       localStorage.setItem("demo_buku_besar", JSON.stringify(arr));
-      toast(`(Demo) ${ubbParsedRows.length} transaksi tahun ${tahun} diimpor.`, "success");
+      toast(`(Demo) ${_imp.mapped.length} transaksi tahun ${tahun} diimpor${_imp.skipped.length?". ⚠️ "+_imp.skipped.length+" baris KP tidak standar diabaikan":""}.`, "success");
     }
     ubbParsedRows = [];
     renderPage("uploadbukubesar");
