@@ -2094,11 +2094,13 @@ function pageLaporan(){
   </section>`;
 }
 
+let inputActiveTab = ""; /* V3.60.4: ingat tab Input aktif agar refresh tetap di tab terakhir */
 function switchTab(e, id){
   document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
   document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
   e.target.classList.add("active");
   $(id).classList.add("active");
+  if (id && id.indexOf("in-")===0) inputActiveTab = id;
   // re-render charts if grafik/evaluasi tab
   if (id === "tab-grafik" || id === "tab-evaluasi") setTimeout(renderCharts, 50);
 }
@@ -2109,20 +2111,22 @@ function pageInput(){
     return pageGate("Input Laporan", "Halaman ini khusus untuk Bendahara, Sekretaris &amp; Admin.");
   }
   const isSek = currentUser.role === "sekretaris";
+  const _vTabs = isSek ? ["in-kegiatan"] : ["in-bb","in-pinjaman","in-pelunasan","in-setoran","in-kegiatan","in-lapkeu"];
+  const atab = _vTabs.includes(inputActiveTab) ? inputActiveTab : _vTabs[0];
   return `
   <section class="page active">
     <div class="container">
       <h2 class="section-title">Input Laporan Keuangan</h2>
       <div class="tabs">
-        ${isSek ? `` : `<button class="tab active" onclick="switchTab(event,'in-bb')">Input Buku Besar</button>
-        <button class="tab" onclick="switchTab(event,'in-pinjaman')">Input Pinjaman</button>
-        <button class="tab" onclick="switchTab(event,'in-pelunasan')">Pelunasan Angsuran</button>
-        <button class="tab" onclick="switchTab(event,'in-setoran')">Setoran Simpanan</button>`}
-        <button class="tab ${isSek?`active`:``}" onclick="switchTab(event,'in-kegiatan')">Input Kegiatan</button>
-        ${isSek ? `` : `<button class="tab" onclick="switchTab(event,'in-lapkeu')">Lap. Keuangan Tahunan</button>`}
+        ${isSek ? `` : `<button class="tab ${atab==='in-bb'?'active':''}" onclick="switchTab(event,'in-bb')">Input Buku Besar</button>
+        <button class="tab ${atab==='in-pinjaman'?'active':''}" onclick="switchTab(event,'in-pinjaman')">Input Pinjaman</button>
+        <button class="tab ${atab==='in-pelunasan'?'active':''}" onclick="switchTab(event,'in-pelunasan')">Pelunasan Angsuran</button>
+        <button class="tab ${atab==='in-setoran'?'active':''}" onclick="switchTab(event,'in-setoran')">Setoran Simpanan</button>`}
+        <button class="tab ${atab==='in-kegiatan'?'active':''}" onclick="switchTab(event,'in-kegiatan')">Input Kegiatan</button>
+        ${isSek ? `` : `<button class="tab ${atab==='in-lapkeu'?'active':''}" onclick="switchTab(event,'in-lapkeu')">Lap. Keuangan Tahunan</button>`}
       </div>
 
-      <div class="tab-panel ${isSek?``:`active`}" id="in-bb">
+      <div class="tab-panel ${atab==='in-bb'?'active':''}" id="in-bb">
         <div class="card">
           <h3>Form Input Buku Besar (Standar Nasional)</h3>
           <p style="font-size:13px;color:var(--muted);margin-bottom:14px">Input transaksi <strong>double-entry</strong> sesuai format buku besar koperasi nasional: <code>KU · KB · TGL · NB · URAIAN · KP · SUB · D · K</code>.</p>
@@ -2162,7 +2166,7 @@ function pageInput(){
         <p style="font-size:14px;margin:0">ℹ️ <strong>SHU &amp; Neraca tidak lagi diinput manual.</strong> Kedua laporan kini dihitung otomatis dari transaksi <strong>Buku Besar</strong> (standar nasional akuntansi koperasi: sumber data = jurnal, laporan = turunan). Input transaksi harian di tab <strong>Input Buku Besar</strong> di atas, lalu lihat hasilnya di menu <strong>Laporan</strong> dengan filter bulan/tahun.</p>
       </div>
 
-      <div class="tab-panel" id="in-pinjaman">
+      <div class="tab-panel ${atab==='in-pinjaman'?'active':''}" id="in-pinjaman">
         <div class="card" style="margin-bottom:14px;border-left:4px solid var(--warning)">
           <h3>📋 Antrian Pengajuan Pinjaman (perlu approve Bendahara/Admin)</h3>
           <p style="font-size:13px;color:var(--muted);margin-bottom:12px">Pengajuan dari anggota via <strong>Blanko Pinjaman</strong>. Pilih <strong>bulan pencairan</strong> lalu <strong>Setujui</strong> agar otomatis masuk data Pinjaman sesuai bulan terpilih, atau <strong>Tolak</strong> (dengan catatan).</p>
@@ -2191,7 +2195,7 @@ function pageInput(){
         </div>
       </div>
 
-      <div class="tab-panel" id="in-pelunasan">
+      <div class="tab-panel ${atab==='in-pelunasan'?'active':''}" id="in-pelunasan">
         <div class="card">
           <h3>💵 Pelunasan Angsuran Anggota (per bulan)</h3>
           <p style="font-size:13px;color:var(--muted);margin-bottom:14px">Catat pelunasan/angsuran bulanan anggota yang membayar pinjaman <strong>reguler/barang</strong>. Dipakai menghitung menu <strong>Sisa Angsuran</strong>.</p>
@@ -2233,7 +2237,7 @@ function pageInput(){
         </div>
       </div>
 
-      <div class="tab-panel" id="in-setoran">
+      <div class="tab-panel ${atab==='in-setoran'?'active':''}" id="in-setoran">
         <div class="card">
           <h3>🏦 Setoran Simpanan Pokok/Wajib</h3>
           <p style="font-size:13px;color:var(--muted);margin-bottom:14px">Catat setoran simpanan anggota. Sistem otomatis menulis <strong>jurnal Buku Besar</strong> (Debet Kas/Bank 1950, Kredit Simpanan Pokok 15102 / Wajib 15103) &amp; menambah saldo simpanan anggota. Tampil di Laporan &rarr; Buku Besar &amp; menambah ekuitas di Neraca.</p>
@@ -2266,7 +2270,7 @@ function pageInput(){
         </div>
       </div>
 
-      <div class="tab-panel ${isSek?`active`:``}" id="in-kegiatan">
+      <div class="tab-panel ${atab==='in-kegiatan'?'active':''}" id="in-kegiatan">
         <div class="card">
           <h3>Form Input Kegiatan / Pengumuman</h3>
           <p style="font-size:13px;color:var(--muted);margin-bottom:14px">Akan tampil di halaman Kegiatan &amp; Beranda.</p>
@@ -2295,7 +2299,7 @@ function pageInput(){
         </div>
       </div>
 
-      <div class="tab-panel" id="in-lapkeu">
+      <div class="tab-panel ${atab==='in-lapkeu'?'active':''}" id="in-lapkeu">
         <div class="card">
           <h3>Upload Laporan Keuangan Tahunan</h3>
           <p style="font-size:13px;color:var(--muted);margin-bottom:14px">Upload file Excel (.xlsx) laporan keuangan per tahun. Sistem otomatis membaca angka kunci Neraca + SHU dari sheet <code>NERACA</code> &amp; <code>LAP RL</code> — verifikasi lalu Simpan.</p>
@@ -3238,7 +3242,75 @@ function renderRiwayatSimpananWajib(){
 }
 let bbFilterTahun = new Date().getFullYear();
 let bbFilterBulan = "";
+/* ===== V3.60.4: Admin bulk-delete Buku Besar + Export riwayat BB ===== */
+function bbFilteredRows(){
+  const all = bukuBesarRowsRaw();
+  const curY = String(new Date().getFullYear());
+  const years = [...new Set(all.map(b=>String(b.tanggal||"").slice(0,4)).filter(Boolean))].sort((a,b)=>b.localeCompare(a));
+  if (!years.includes(curY)) years.unshift(curY);
+  if (!bbFilterTahun || !years.includes(String(bbFilterTahun))) bbFilterTahun = Number(curY);
+  return all.filter(b=>{
+    if (!b.tanggal) return false;
+    const d = new Date(b.tanggal+"T00:00:00");
+    if (isNaN(d)) return false;
+    if (d.getFullYear() !== Number(bbFilterTahun)) return false;
+    if (bbFilterBulan && BULAN_ID[d.getMonth()] !== bbFilterBulan) return false;
+    return true;
+  }).sort((a,b)=> new Date(b.tanggal||0)-new Date(a.tanggal||0)).slice(0,500);
+}
+function bbToggleAll(cb){
+  document.querySelectorAll('#riwayatBBWrap input[name="bbRow"]').forEach(c=>{ c.checked = cb.checked; });
+}
+async function hapusBBTerpilih(){
+  if (!currentUser || currentUser.role !== "admin"){ toast("Hanya admin.","error"); return; }
+  const ids = [...document.querySelectorAll('#riwayatBBWrap input[name="bbRow"]:checked')].map(c=>c.value).filter(Boolean);
+  if (!ids.length){ toast("Tidak ada transaksi dipilih.","info"); return; }
+  if (!confirm("Hapus PERMANEN "+ids.length+" transaksi Buku Besar terpilih?\nTindakan langsung dieksekusi admin (bypass antrian).")) return;
+  try {
+    if (IS_LIVE && sb){
+      for (let i=0;i<ids.length;i+=100){
+        const { error } = await sb.from("buku_besar").delete().in("id", ids.slice(i,i+100));
+        if (error){ toast("Gagal hapus: "+error.message,"error"); return; }
+      }
+      await syncFromSupabase();
+    } else {
+      let arr = loadArr("demo_buku_besar");
+      const set = new Set(ids.map(String));
+      arr = arr.filter(b=>!set.has(String(b.id)));
+      localStorage.setItem("demo_buku_besar", JSON.stringify(arr));
+    }
+    toast(ids.length+" transaksi dihapus permanen.","success");
+    const w=document.getElementById('riwayatBBWrap'); if(w) w.innerHTML = renderRiwayatBukuBesar();
+  } catch(err){ toast("Gagal: "+(err.message||err),"error"); }
+}
+async function hapusSemuaBB(){
+  if (!currentUser || currentUser.role !== "admin"){ toast("Hanya admin.","error"); return; }
+  const all = bukuBesarRowsRaw();
+  if (!all.length){ toast("Tidak ada transaksi Buku Besar.","info"); return; }
+  const konfirmasi = prompt("PERINGATAN: akan menghapus SEMUA ("+all.length+") transaksi Buku Besar permanen.\nKetik HAPUS untuk konfirmasi:");
+  if (konfirmasi !== "HAPUS"){ toast("Dibatalkan.","info"); return; }
+  try {
+    if (IS_LIVE && sb){
+      const { error } = await sb.from("buku_besar").delete().gte("tanggal","1900-01-01");
+      if (error){ toast("Gagal hapus semua: "+error.message,"error"); return; }
+      await syncFromSupabase();
+    } else {
+      localStorage.setItem("demo_buku_besar", JSON.stringify([]));
+    }
+    toast("Semua transaksi Buku Besar dihapus permanen.","success");
+    const w=document.getElementById('riwayatBBWrap'); if(w) w.innerHTML = renderRiwayatBukuBesar();
+  } catch(err){ toast("Gagal: "+(err.message||err),"error"); }
+}
+function exportRiwayatBBXLSX(){
+  const rows = bbFilteredRows();
+  if (!rows.length){ toast("Tidak ada transaksi pada periode ini.","error"); return; }
+  const aoa = [["Tanggal","No Bukti","Uraian","Akun","Debet","Kredit"]];
+  rows.forEach(b=>aoa.push([fmtTgl(b.tanggal), b.no_bukti||"", b.uraian||"", b.akun||b.kp||"", Number(b.debet)||0, Number(b.kredit)||0]));
+  const periode = (bbFilterBulan ? bbFilterBulan+"_" : "") + bbFilterTahun;
+  exportAOAXLSX(aoa, `Riwayat_BukuBesar_${periode}.xlsx`, "Buku Besar");
+}
 function renderRiwayatBukuBesar(){
+  const isAdmin = currentUser && currentUser.role === "admin";
   const all = bukuBesarRowsRaw();
   const years = [...new Set(all.map(b=>String(b.tanggal||"").slice(0,4)).filter(Boolean))].sort((a,b)=>b.localeCompare(a));
   const curY = String(new Date().getFullYear());
@@ -3265,11 +3337,12 @@ function renderRiwayatBukuBesar(){
     + BULAN_ID.map(b=>'<option'+(bbFilterBulan===b?' selected':'')+'>'+b+'</option>').join('')
     + '</select>'
     + '<span style="font-size:12px;color:var(--muted);margin-left:auto;white-space:nowrap">'+rows.length+' transaksi</span>'
+    + '<button class="btn btn-ghost btn-sm" onclick="exportRiwayatBBXLSX()" title="Export Excel (.xlsx)">📊 Excel</button>'
     + '</div>';
   if (!rows.length) return filter+'<p style="color:var(--muted);font-size:13px">Belum ada transaksi pada periode ini.</p>';
-  return filter+'<div class="table-wrap"><table style="font-size:12px"><thead><tr><th>Tgl</th><th>NB</th><th>Uraian</th><th>Akun</th><th class="num">D</th><th class="num">K</th><th></th></tr></thead><tbody>'+
-    rows.map(b=>'<tr><td>'+fmtTgl(b.tanggal)+'</td><td>'+escapeHtml(b.no_bukti||'')+'</td><td>'+escapeHtml(b.uraian||'')+'</td><td>'+escapeHtml(b.akun||b.kp||'')+'</td><td class="num">'+fmtIDR(Number(b.debet)||0)+'</td><td class="num">'+fmtIDR(Number(b.kredit)||0)+'</td><td>'+(b.id?'<button class="btn btn-del btn-sm" title="Hapus" onclick="hapusBukuBesar('+b.id+')">🗑</button>':'')+'</td></tr>').join('')+
-    '</tbody></table></div>';
+  return filter+'<div class="table-wrap"><table style="font-size:12px"><thead><tr>'+(isAdmin?'<th style="width:26px;text-align:center"><input type="checkbox" title="Pilih semua" onclick="bbToggleAll(this)"></th>':'')+'<th>Tgl</th><th>NB</th><th>Uraian</th><th>Akun</th><th class="num">D</th><th class="num">K</th><th></th></tr></thead><tbody>'+
+    rows.map(b=>'<tr>'+(isAdmin?'<td style="text-align:center"><input type="checkbox" name="bbRow" value="'+b.id+'"></td>':'')+'<td>'+fmtTgl(b.tanggal)+'</td><td>'+escapeHtml(b.no_bukti||'')+'</td><td>'+escapeHtml(b.uraian||'')+'</td><td>'+escapeHtml(b.akun||b.kp||'')+'</td><td class="num">'+fmtIDR(Number(b.debet)||0)+'</td><td class="num">'+fmtIDR(Number(b.kredit)||0)+'</td><td>'+(b.id?'<button class="btn btn-del btn-sm" title="Hapus" onclick="hapusBukuBesar('+b.id+')">🗑</button>':'')+'</td></tr>').join('')+
+    '</tbody></table></div>'+(isAdmin?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center"><button class="btn btn-del btn-sm" onclick="hapusBBTerpilih()">🗑 Hapus Terpilih</button><button class="btn btn-danger btn-sm" onclick="hapusSemuaBB()">⚠ Hapus SEMUA Transaksi Buku Besar</button><span style="font-size:12px;color:var(--muted)">Admin: hapus langsung permanen (bypass antrian persetujuan).</span></div>':'');
 }
 
 function renderRiwayatPinjaman(){
@@ -5524,23 +5597,42 @@ function cetakPDF(tipe){
   w.document.close();
   toast("Dialog cetak dibuka — pilih 'Save as PDF'.","info");
 }
+/* ===== V3.60.4: Export Excel .xlsx asli (SheetJS) ===== */
+function exportTableXLSX(table, filename, sheetName){
+  if (!table){ toast("Tabel tidak ditemukan.","error"); return; }
+  if (typeof XLSX === "undefined"){ toast("Pustaka Excel (SheetJS) belum siap. Muat ulang halaman.","error"); return; }
+  const wb = XLSX.utils.table_to_book(table, {sheet: sheetName||"Laporan", raw:true});
+  XLSX.writeFile(wb, filename.endsWith(".xlsx")?filename:filename+".xlsx");
+  toast("Excel (.xlsx) diunduh.","success");
+}
+function exportAOAXLSX(aoa, filename, sheetName){
+  if (typeof XLSX === "undefined"){ toast("Pustaka Excel (SheetJS) belum siap. Muat ulang halaman.","error"); return; }
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, sheetName||"Laporan");
+  XLSX.writeFile(wb, filename.endsWith(".xlsx")?filename:filename+".xlsx");
+  toast("Excel (.xlsx) diunduh.","success");
+}
 function cetakExcel(tipe){
   const table = getReportTable(tipe);
-  if (!table){ toast("Tidak ada tabel untuk diekspor.","error"); return; }
-  const rows = [...table.querySelectorAll("tr")];
-  const csv = rows.map(tr => [...tr.querySelectorAll("th,td")].map(c => {
-    let t = c.textContent.replace(/\s+/g," ").trim().replace(/"/g,'""');
-    if (/[",\n]/.test(t)) t = '"'+t+'"';
-    return t;
-  }).join(",")).join("\n");
-  const periode = (laporanBulan ? laporanBulan+"_" : "") + laporanTahun;
-  const blob = new Blob(["\ufeff"+csv], {type:"text/csv;charset=utf-8"});
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = `Laporan_${tipe}_${periode}.csv`;
-  document.body.appendChild(a); a.click(); document.body.removeChild(a);
-  URL.revokeObjectURL(a.href);
-  toast("Excel (CSV) diunduh — buka dengan Microsoft Excel.","success");
+  if (!table){ toast("Tidak ada tabel untuk diekspor. Buka tab laporan dulu.","error"); return; }
+  const periode = (laporanBulan ? laporanBulan+"_" : "Tahun_") + laporanTahun;
+  exportTableXLSX(table, `Laporan_${tipe}_${periode}.xlsx`, labelLaporan(tipe));
+}
+function exportEvaluasiXLSX(){
+  const rows = lapKeuRows().slice().sort((a,b)=>a.tahun-b.tahun);
+  if (!rows.length){ toast("Belum ada laporan tahunan.","error"); return; }
+  const g = (c,p)=> p ? (c-p)/p*100 : null;
+  const aoa = [["Tahun","Total Aktiva","D Aktiva %","Kewajiban","Ekuitas","DER","Pendapatan","Beban","SHU Bersih","Margin SHU %"]];
+  rows.forEach((r,i)=>{ const p=rows[i-1]; aoa.push([r.tahun, r.total_aktiva||0, p?g(r.total_aktiva,p.total_aktiva):null, r.kewajiban||0, r.ekuitas||0, r.ekuitas?(r.kewajiban/r.ekuitas):null, r.pendapatan||0, r.beban||0, r.shu_bersih||0, r.pendapatan?(r.shu_bersih/r.pendapatan*100):null]); });
+  exportAOAXLSX(aoa, "Evaluasi_Tahunan.xlsx", "Evaluasi");
+}
+function exportLapKeuListXLSX(){
+  const rows = lapKeuRows().slice().sort((a,b)=>b.tahun-a.tahun);
+  if (!rows.length){ toast("Belum ada laporan tersimpan.","error"); return; }
+  const aoa = [["Tahun","Total Aktiva","Kewajiban","Ekuitas","SHU Bersih"]];
+  rows.forEach(r=>aoa.push([r.tahun, r.total_aktiva||0, r.kewajiban||0, r.ekuitas||0, r.shu_bersih||0]));
+  exportAOAXLSX(aoa, "Laporan_Keuangan_Tahunan.xlsx", "Lap. Keuangan");
 }
 
 /* --- Profil Saya (anggota view/edit profil sendiri) --- */
@@ -6293,7 +6385,8 @@ function renderLapKeuList(){
   const rows = lapKeuRows().slice().sort((a,b)=>b.tahun-a.tahun);
   const canManage = currentUser && ["admin","bendahara","manager"].includes(currentUser.role);
   if (!rows.length) return "<p style='color:var(--muted)'>Belum ada laporan tersimpan.</p>";
-  return `<div class="table-wrap"><table class="table-fin">
+  return `<div style="text-align:right;margin-bottom:8px"><button class="btn btn-ghost btn-sm" onclick="exportLapKeuListXLSX()">📊 Export Excel</button></div>
+  <div class="table-wrap"><table class="table-fin">
     <thead><tr><th>Tahun</th><th class="num">Total Aktiva</th><th class="num">Kewajiban</th><th class="num">Ekuitas</th><th class="num">SHU Bersih</th><th>File</th>${canManage?'<th>Aksi</th>':''}</tr></thead>
     <tbody>${rows.map(r=>`<tr>
       <td><strong>${r.tahun}</strong></td>
@@ -6595,6 +6688,7 @@ function renderEvaluasi(){
   const ratio = (a,b) => (b ? a/b : null);
   return `
   <p style="font-size:13px;color:var(--muted);margin-bottom:12px">Evaluasi &amp; analisis laporan keuangan tahunan (Neraca + SHU) — tren &amp; rasio antar tahun.</p>
+  <div style="text-align:right;margin-bottom:8px"><button class="btn btn-ghost btn-sm" onclick="exportEvaluasiXLSX()">📊 Export Excel</button></div>
   <div class="table-wrap"><table class="table-fin">
     <thead><tr><th>Tahun</th><th class="num">Total Aktiva</th><th class="num">Δ%</th><th class="num">Kewajiban</th><th class="num">Ekuitas</th><th class="num">DER</th><th class="num">Pendapatan</th><th class="num">Beban</th><th class="num">SHU Bersih</th><th class="num">Margin SHU</th></tr></thead>
     <tbody>
