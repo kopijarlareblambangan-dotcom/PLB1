@@ -637,6 +637,7 @@ html[data-dark] #cmdk input{background:#162036;border-color:#3a4f78;color:#f1f5f
       <a href="#" data-page="profilsaya" data-role="anggota,pengurus,pengawas,bendahara,manager,sekretaris,admin">Profil Saya</a>
       <a href="#" data-page="input" data-role="bendahara,sekretaris,manager,admin">Input Laporan</a>
       <a href="#" data-page="uploadbukubesar" data-role="bendahara,manager,admin">Upload Buku Besar</a>
+      <a href="#" data-page="evaluasibb" data-role="pengawas,bendahara,manager,admin">Evaluasi Buku Besar</a>
       <a href="#" data-page="blanko" data-role="anggota,pengurus,pengawas,bendahara,manager,sekretaris,admin">Blanko Pinjaman</a>
       <a href="#" data-page="sisaangsuran" data-role="anggota,pengurus,pengawas,bendahara,manager,sekretaris,admin">Sisa Angsuran</a>
       <a href="#" data-page="chatanggota" data-role="admin,pengurus,bendahara,manager">Chat Anggota <span id="navChatBadge" class="nav-badge" style="display:none">0</span></a>
@@ -1520,6 +1521,7 @@ function renderPage(page){
     case "laporan": html = pageLaporan(); break;
     case "input": html = pageInput(); break;
     case "uploadbukubesar": html = pageUploadBukuBesar(); break;
+    case "evaluasibb": html = pageEvaluasiBB(); break;
     case "sisaangsuran": html = pageSisaAngsuran(); break;
     case "kegiatan": html = pageKegiatan(); break;
     case "admin": html = pageAdmin(); break;
@@ -1537,6 +1539,7 @@ function renderPage(page){
   if (page === "blanko") blankoHitung();
   if (page === "sisaangsuran" && typeof saApplyFilter === "function") saApplyFilter();
   if (page === "chatanggota") initChatAnggota();
+  if (page === "evaluasibb") renderEvalBBChart();
 }
 
 /* ---------- Page: Beranda ---------- */
@@ -4148,7 +4151,7 @@ function pageUploadBukuBesar(){
   if (!currentUser || !["bendahara","manager","admin"].includes(currentUser.role)){
     return pageGate("Upload Buku Besar", "Halaman ini khusus untuk Bendahara &amp; Admin.");
   }
-  const optTahun = Array.from({length:11},(_,i)=>2020+i).map(y=>`<option value="${y}"${y===2023?' selected':''}>${y}</option>`).join("");
+  const optTahun = Array.from({length:16},(_,i)=>2015+i).map(y=>`<option value="${y}"${y===2023?' selected':''}>${y}</option>`).join(""); /* V3.60.5: mulai 2015 */
   return `
   <section class="page active">
     <div class="container">
@@ -4348,6 +4351,161 @@ function pageKegiatan(){
 }
 
 /* ---------- Page: Admin ---------- */
+/* ===== V3.60.5: Evaluasi Buku Besar Komprehensif + AI Gemini ===== */
+let evalBBTahun = new Date().getFullYear();
+let evalBBBulan = "";
+let chartEvalBBMonthInst = null;
+function bbYearsListFull(){
+  const all = bukuBesarRowsRaw();
+  const ys = [...new Set(all.map(b=>String(b.tanggal||"").slice(0,4)).filter(Boolean))].sort((a,b)=>b.localeCompare(a));
+  const cur = String(new Date().getFullYear());
+  if (!ys.includes(cur)) ys.unshift(cur);
+  return ys;
+}
+function computeBBAggregate(bulan, tahun){
+  const rows = bukuBesarRowsRaw().filter(b=>{
+    if (!b.tanggal) return false;
+    const d = new Date(b.tanggal);
+    if (isNaN(d)) return false;
+    if (d.getFullYear() !== Number(tahun)) return false;
+    if (bulan && BULAN_ID[d.getMonth()] !== bulan) return false;
+    return true;
+  });
+  let totalD=0, totalK=0;
+  const byAcc={}, byMonth={}, byKel={};
+  rows.forEach(r=>{
+    const d=Number(r.debet)||0, k=Number(r.kredit)||0;
+    totalD+=d; totalK+=k;
+    const kp=r.kp||"?";
+    const acc=CHART_OF_ACCOUNTS[kp]||{nama:(r.akun||r.uraian||"(tanpa akun)"),kel:"(tanpa kelompok)",normal:"D"};
+    if(!byAcc[kp]) byAcc[kp]={kp,nama:acc.nama,kel:acc.kel,normal:acc.normal,debet:0,kredit:0};
+    byAcc[kp].debet+=d; byAcc[kp].kredit+=k;
+    if(!byKel[acc.kel]) byKel[acc.kel]={kel:acc.kel,debet:0,kredit:0};
+    byKel[acc.kel].debet+=d; byKel[acc.kel].kredit+=k;
+    const m=BULAN_ID[new Date(r.tanggal).getMonth()];
+    if(!byMonth[m]) byMonth[m]={bulan:m,debet:0,kredit:0};
+    byMonth[m].debet+=d; byMonth[m].kredit+=k;
+  });
+  const accs=Object.values(byAcc).map(a=>({...a,saldo:a.normal==="D"?a.debet-a.kredit:a.kredit-a.debet})).sort((a,b)=>(b.debet+b.kredit)-(a.debet+a.kredit));
+  const months=BULAN_ID.map(b=>byMonth[b]).filter(Boolean);
+  const kels=Object.values(byKel).sort((a,b)=>(b.debet+b.kredit)-(a.debet+a.kredit));
+  const top=rows.map(r=>({tgl:r.tanggal,nb:r.no_bukti,ur:r.uraian,kp:r.kp,d:Number(r.debet)||0,k:Number(r.kredit)||0,amt:(Number(r.debet)||0)+(Number(r.kredit)||0)})).sort((a,b)=>b.amt-a.amt).slice(0,10);
+  return {rows,totalD,totalK,count:rows.length,balance:totalD-totalK,accs,months,kels,top};
+}
+function promptBukuBesarEval(){
+  const agg=computeBBAggregate(evalBBBulan, evalBBTahun);
+  const periode=(evalBBBulan?evalBBBulan+" ":"Tahun ")+evalBBTahun;
+  const L=[];
+  L.push("Periode: "+periode);
+  L.push("Total Debet: Rp"+Math.round(agg.totalD)+", Total Kredit: Rp"+Math.round(agg.totalK)+", Selisih (D-K): Rp"+Math.round(agg.balance)+" (harus 0 = seimbang double-entry)");
+  L.push("Jumlah transaksi: "+agg.count+", jumlah akun terpakai: "+agg.accs.length);
+  L.push("");
+  L.push("Neraca Saldo per akun (top 15 by aktivitas):");
+  agg.accs.slice(0,15).forEach(a=>L.push("- "+a.kp+" "+a.nama+" ["+a.kel+", normal "+a.normal+"]: Debet Rp"+Math.round(a.debet)+", Kredit Rp"+Math.round(a.kredit)+", Saldo Rp"+Math.round(a.saldo)));
+  L.push("");
+  L.push("Per kelompok akun:");
+  agg.kels.forEach(k=>L.push("- "+k.kel+": Debet Rp"+Math.round(k.debet)+", Kredit Rp"+Math.round(k.kredit)));
+  L.push("");
+  L.push("Per bulan:");
+  agg.months.forEach(m=>L.push("- "+m.bulan+": Debet Rp"+Math.round(m.debet)+", Kredit Rp"+Math.round(m.kredit)));
+  L.push("");
+  L.push("Top 10 transaksi terbesar:");
+  agg.top.forEach(t=>L.push("- "+t.tgl+" | "+t.ur+" ("+t.kp+"): D Rp"+Math.round(t.d)+", K Rp"+Math.round(t.k)));
+  return "Anda adalah auditor & analis keuangan koperasi senior Indonesia. Analisis Buku Besar koperasi ini secara komprehensif: (1) keseimbangan debit-kredit & integritas double-entry; (2) anomali/salah posting/akun saldo tidak wajar; (3) konsentrasi akun & risiko; (4) tren bulanan & musim; (5) kesehatan keuangan koperasi; (6) rekomendasi konkret perbaikan & optimalisasi. Pakai standar akuntansi koperasi nasional (jurnal double-entry, neraca saldo). Bahasa Indonesia, struktur dengan heading markdown.\n\nDATA BUKU BESAR:\n"+L.join("\n");
+}
+function evaluasiGeminiBukuBesar(targetId, btn){ return runGeminiEval(btn, targetId, promptBukuBesarEval); }
+function renderEvalBBChart(){
+  const ctx=document.getElementById("chartEvalBBMonth");
+  if(!ctx) return;
+  const agg=computeBBAggregate(evalBBBulan, evalBBTahun);
+  const labels=agg.months.map(m=>m.bulan.slice(0,3));
+  if(chartEvalBBMonthInst) chartEvalBBMonthInst.destroy();
+  chartEvalBBMonthInst=new Chart(ctx,{type:"bar",data:{labels,datasets:[
+    {label:"Debet",data:agg.months.map(m=>m.debet),backgroundColor:"#059669"},
+    {label:"Kredit",data:agg.months.map(m=>m.kredit),backgroundColor:"#dc2626"}
+  ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:"bottom"}},scales:{y:{ticks:{callback:v=>"Rp "+(Math.abs(v)/1000000).toFixed(0)+"jt"}}}}});
+}
+function exportNeracaSaldoXLSX(){
+  const agg=computeBBAggregate(evalBBBulan, evalBBTahun);
+  if(!agg.count){ toast("Tidak ada data pada periode ini.","error"); return; }
+  const aoa=[["KP","Nama Akun","Kelompok","Normal","Debet","Kredit","Saldo"]];
+  agg.accs.forEach(a=>aoa.push([a.kp,a.nama,a.kel,a.normal,a.debet,a.kredit,a.saldo]));
+  aoa.push(["","","","TOTAL",agg.totalD,agg.totalK,agg.balance]);
+  const periode=(evalBBBulan?evalBBBulan+"_":"")+evalBBTahun;
+  exportAOAXLSX(aoa, "Neraca_Saldo_BukuBesar_"+periode+".xlsx", "Neraca Saldo");
+}
+function pageEvaluasiBB(){
+  if (!currentUser || !["pengawas","bendahara","manager","admin"].includes(currentUser.role)){
+    return pageGate("Evaluasi Buku Besar", "Halaman ini khusus untuk Pengawas, Bendahara, Manager &amp; Admin.");
+  }
+  const years=bbYearsListFull();
+  if(!years.includes(String(evalBBTahun))) evalBBTahun=Number(years[0]);
+  const agg=computeBBAggregate(evalBBBulan, evalBBTahun);
+  const periode=(evalBBBulan?evalBBBulan+" ":"Januari–Desember ")+evalBBTahun;
+  const optT=years.map(y=>'<option value="'+y+'"'+(String(evalBBTahun)===y?' selected':'')+'>'+y+'</option>').join("");
+  const optB='<option value=""'+(evalBBBulan===""?' selected':'')+'>Semua Bulan</option>'+BULAN_ID.map(b=>'<option value="'+b+'"'+(b===evalBBBulan?' selected':'')+'>'+b+'</option>').join("");
+  const card=(l,v,c)=>'<div class="card" style="text-align:center"><div style="font-size:12px;color:var(--muted)">'+l+'</div><div style="font-size:20px;font-weight:700;color:'+(c||'var(--primary-dark)')+';margin-top:4px">'+v+'</div></div>';
+  return `
+  <section class="page active">
+    <div class="container">
+      <h2 class="section-title">Evaluasi Buku Besar Komprehensif</h2>
+      <p class="section-sub">Analisis mendalam transaksi Buku Besar — neraca saldo, per akun / kelompok / bulan, top transaksi + AI Gemini. Periode: <strong>${periode}</strong>.</p>
+      <div class="card" style="margin-bottom:14px">
+        <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))">
+          <div class="form-group"><label>Tahun</label><select onchange="evalBBTahun=Number(this.value);nav('evaluasibb')">${optT}</select></div>
+          <div class="form-group"><label>Bulan</label><select onchange="evalBBBulan=this.value;nav('evaluasibb')">${optB}</select></div>
+        </div>
+      </div>
+      ${!agg.count ? '<div class="card"><p style="color:var(--muted);text-align:center;padding:24px">Belum ada transaksi Buku Besar pada periode '+periode+'. Input transaksi di menu <strong>Input Laporan</strong> atau upload via <strong>Upload Buku Besar</strong>.</p></div>' : `
+      <div class="grid-2" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-bottom:14px">
+        ${card("Total Debet", fmtIDR(agg.totalD), "#059669")}
+        ${card("Total Kredit", fmtIDR(agg.totalK), "#dc2626")}
+        ${card("Selisih (D−K)", fmtIDR(agg.balance), Math.abs(agg.balance)<1?"#059669":"#dc2626")}
+        ${card("Transaksi", agg.count, "var(--primary)")}
+        ${card("Akun Terpakai", agg.accs.length, "var(--primary)")}
+      </div>
+      <div class="card" style="margin-bottom:14px">
+        <h3>📊 Neraca Saldo (per Akun)</h3>
+        <div class="table-wrap"><table class="table-fin"><thead><tr><th>KP</th><th>Nama Akun</th><th>Kelompok</th><th>Normal</th><th class="num">Debet</th><th class="num">Kredit</th><th class="num">Saldo</th></tr></thead><tbody>
+        ${agg.accs.map(a=>'<tr><td><code>'+a.kp+'</code></td><td>'+escapeHtml(a.nama)+'</td><td>'+escapeHtml(a.kel)+'</td><td>'+a.normal+'</td><td class="num">'+fmtIDR(a.debet)+'</td><td class="num">'+fmtIDR(a.kredit)+'</td><td class="num" style="font-weight:700">'+fmtIDR(a.saldo)+'</td></tr>').join("")}
+        <tr style="font-weight:700;background:var(--primary);color:#fff"><td colspan="4">TOTAL</td><td class="num">${fmtIDR(agg.totalD)}</td><td class="num">${fmtIDR(agg.totalK)}</td><td class="num">${fmtIDR(agg.balance)}</td></tr>
+        </tbody></table></div>
+        <button class="btn btn-ghost btn-sm" style="margin-top:8px" onclick="exportNeracaSaldoXLSX()">📊 Export Excel</button>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>📈 Per Bulan</h3>
+          <div style="height:240px"><canvas id="chartEvalBBMonth"></canvas></div>
+          <div class="table-wrap" style="margin-top:10px"><table class="table-fin" style="font-size:12px"><thead><tr><th>Bulan</th><th class="num">Debet</th><th class="num">Kredit</th><th class="num">Net</th></tr></thead><tbody>
+          ${agg.months.map(m=>'<tr><td>'+m.bulan+'</td><td class="num">'+fmtIDR(m.debet)+'</td><td class="num">'+fmtIDR(m.kredit)+'</td><td class="num">'+fmtIDR(m.debet-m.kredit)+'</td></tr>').join("")}
+          </tbody></table></div>
+        </div>
+        <div class="card">
+          <h3>🗂 Per Kelompok Akun</h3>
+          <div class="table-wrap"><table class="table-fin" style="font-size:12px"><thead><tr><th>Kelompok</th><th class="num">Debet</th><th class="num">Kredit</th><th class="num">Net</th></tr></thead><tbody>
+          ${agg.kels.map(k=>'<tr><td>'+escapeHtml(k.kel)+'</td><td class="num">'+fmtIDR(k.debet)+'</td><td class="num">'+fmtIDR(k.kredit)+'</td><td class="num">'+fmtIDR(k.debet-k.kredit)+'</td></tr>').join("")}
+          </tbody></table></div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <h3>🏆 Top 10 Transaksi Terbesar</h3>
+        <div class="table-wrap"><table class="table-fin" style="font-size:12px"><thead><tr><th>Tgl</th><th>NB</th><th>Uraian</th><th>KP</th><th class="num">Debet</th><th class="num">Kredit</th></tr></thead><tbody>
+        ${agg.top.map(t=>'<tr><td>'+fmtTgl(t.tgl)+'</td><td>'+escapeHtml(t.nb||'')+'</td><td>'+escapeHtml(t.ur||'')+'</td><td><code>'+(t.kp||'')+'</code></td><td class="num">'+fmtIDR(t.d)+'</td><td class="num">'+fmtIDR(t.k)+'</td></tr>').join("")}
+        </tbody></table></div>
+      </div>
+      <div class="card" style="margin-top:14px;background:linear-gradient(135deg,#eff6ff,#ede9fe)">
+        <h3>🤖 Analisis AI Gemini</h3>
+        <p style="font-size:13px;color:var(--muted);margin-bottom:10px">Analisis komprehensif Buku Besar oleh AI: keseimbangan debit-kredit, anomali/salah posting, konsentrasi akun, tren bulanan, kesehatan &amp; rekomendasi konkret.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-primary btn-sm" onclick="evaluasiGeminiBukuBesar('evalBBAiOut', this)">🤖 Analisis AI Buku Besar</button>
+          <button class="btn btn-ghost btn-sm" onclick="openAiSettings()">⚙️ Pengaturan AI</button>
+        </div>
+        <div id="evalBBAiOut" style="margin-top:12px;display:none"></div>
+      </div>
+      `}
+    </div>
+  </section>`;
+}
 function pageAdmin(){
   if (!currentUser || currentUser.role !== "admin"){
     return pageGate("Panel Admin", "Halaman ini khusus untuk Admin.");
