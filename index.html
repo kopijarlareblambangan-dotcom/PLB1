@@ -2044,13 +2044,13 @@ function pageLaporan(){
               <button class="btn btn-ghost btn-sm" onclick="cetakExcel('bukubesar')">📊 Excel</button>
             </div>
           </div>
-          ${bbRows.length ? `<div class="table-wrap"><table class="table-fin">
-            <thead><tr><th>TGL</th><th>NB</th><th>Uraian</th><th>KP</th><th>Akun</th><th class="num">Debet</th><th class="num">Kredit</th></tr></thead>
-            <tbody>${bbRows.map(b=>{ const d=new Date(b.tanggal); const tgl=String(d.getDate()).padStart(2,'0')+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getFullYear()).slice(2); return `<tr>
+          ${setEvalBBAnomContext(bbRows) && bbRows.length ? `<div class="table-wrap"><table class="table-fin">
+            <thead><tr><th>TGL</th><th>NB</th><th>Uraian</th><th>KP</th><th>Akun</th><th class="num">Debet</th><th class="num">Kredit</th><th>Evaluasi AI</th></tr></thead>
+            <tbody>${bbRows.map((b,i)=>{ const d=new Date(b.tanggal); const tgl=String(d.getDate()).padStart(2,'0')+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getFullYear()).slice(2); return `<tr>
               <td>${tgl}</td><td>${escapeHtml(b.no_bukti||'')}</td><td>${escapeHtml(b.uraian||'')}</td><td><code>${escapeHtml(b.kp||'')}</code></td><td>${escapeHtml(b.akun||'')}</td>
-              <td class="num">${b.debet?fmtIDR(b.debet):''}</td><td class="num">${b.kredit?fmtIDR(b.kredit):''}</td></tr>`; }).join("")}
-            <tr style="font-weight:700;background:var(--primary);color:#fff"><td colspan="5">TOTAL</td><td class="num">${fmtIDR(bbRows.reduce((s,b)=>s+(b.debet||0),0))}</td><td class="num">${fmtIDR(bbRows.reduce((s,b)=>s+(b.kredit||0),0))}</td></tr>
-            </tbody></table></div>` : `<p style="text-align:center;color:var(--muted);padding:24px">Belum ada transaksi Buku Besar untuk periode ${periodeLabel}. Input transaksi di menu <strong>Input Laporan → Input Buku Besar</strong>.</p>`}
+              <td class="num">${b.debet?fmtIDR(b.debet):''}</td><td class="num">${b.kredit?fmtIDR(b.kredit):''}</td><td>${badgeAnomaliBB(evalBBAnomData[i])}</td></tr>`; }).join("")}
+            <tr style="font-weight:700;background:var(--primary);color:#fff"><td colspan="5">TOTAL</td><td class="num">${fmtIDR(bbRows.reduce((s,b)=>s+(b.debet||0),0))}</td><td class="num">${fmtIDR(bbRows.reduce((s,b)=>s+(b.kredit||0),0))}</td><td></td></tr>
+            </tbody></table></div><div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn btn-primary btn-sm" onclick="evaluasiGeminiAnomaliBB('bbTabAiOut', this)">🤖 Analisis Anomali AI</button> <button class="btn btn-ghost btn-sm" onclick="openAiSettings()">⚙️ AI</button><span style="font-size:11px;color:var(--muted)">Evaluasi otomatis tiap baris + analisis AI</span></div><div id="bbTabAiOut" style="margin-top:10px;display:none"></div>` : `<p style="text-align:center;color:var(--muted);padding:24px">Belum ada transaksi Buku Besar untuk periode ${periodeLabel}. Input transaksi di menu <strong>Input Laporan → Input Buku Besar</strong>.</p>`}
         </div>
       </div>
 
@@ -2307,7 +2307,7 @@ function pageInput(){
           <h3>Upload Laporan Keuangan Tahunan</h3>
           <p style="font-size:13px;color:var(--muted);margin-bottom:14px">Upload file Excel (.xlsx) laporan keuangan per tahun. Sistem otomatis membaca angka kunci Neraca + SHU dari sheet <code>NERACA</code> &amp; <code>LAP RL</code> — verifikasi lalu Simpan.</p>
           <div class="form-grid">
-            <div class="form-group"><label>Tahun</label><input type="number" id="lk_tahun" value="${new Date().getFullYear()}" style="width:120px"></div>
+            <div class="form-group"><label>Tahun</label><input type="number" id="lk_tahun" list="tahunList" min="2015" max="2099" value="${new Date().getFullYear()}" style="width:120px">${tahunDatalistHTML()} <span style="font-size:11px;color:var(--muted)">manual</span></div>
             <div class="form-group" style="grid-column:1/-1"><label>File Excel (.xlsx)</label><input type="file" id="lk_file" accept=".xlsx" onchange="parseLapKeuXlsx(this.files[0])"></div>
           </div>
           <div class="form-grid">
@@ -3312,6 +3312,72 @@ function exportRiwayatBBXLSX(){
   const periode = (bbFilterBulan ? bbFilterBulan+"_" : "") + bbFilterTahun;
   exportAOAXLSX(aoa, `Riwayat_BukuBesar_${periode}.xlsx`, "Buku Besar");
 }
+/* ===== V3.60.6: Deteksi Anomali Buku Besar per-transaksi + AI + datalist tahun ===== */
+let evalBBAnomRows = [];
+let evalBBAnomData = [];
+function setEvalBBAnomContext(rows){
+  evalBBAnomRows = rows;
+  evalBBAnomData = deteksiAnomaliBB(rows);
+  return evalBBAnomData;
+}
+function deteksiAnomaliBB(rows){
+  const amts = rows.map(b=>Math.abs(Number(b.debet)||0)+Math.abs(Number(b.kredit)||0)).filter(v=>v>0);
+  const med = amts.length ? amts.slice().sort((a,b)=>a-b)[Math.floor(amts.length/2)] : 0;
+  const today = new Date(); today.setHours(23,59,59,999);
+  const dup = {};
+  rows.forEach(b=>{ const k=(b.tanggal||"")+"|"+(Number(b.debet)||0)+"|"+(Number(b.kredit)||0)+"|"+(b.uraian||"").trim().toLowerCase(); dup[k]=(dup[k]||0)+1; });
+  return rows.map(b=>{
+    const notes=[]; let level="ok";
+    const d=Number(b.debet)||0, k=Number(b.kredit)||0;
+    const kp=String(b.kp||b.akun||"");
+    const acc=CHART_OF_ACCOUNTS[kp];
+    const dt=b.tanggal?new Date(b.tanggal+"T00:00:00"):null;
+    if(!kp){ notes.push("Akun/KP kosong"); level="err"; }
+    else if(!acc){ notes.push("Akun '"+kp+"' tidak terdaftar di Chart of Accounts"); level="err"; }
+    if(d===0 && k===0){ notes.push("Nominal 0 (D=0, K=0)"); if(level!=="err")level="warn"; }
+    if(d<0 || k<0){ notes.push("Nominal negatif"); level="err"; }
+    if(d>0 && k>0){ notes.push("Satu baris mencatat D & K sekaligus — pisahkan per sisi akun"); if(level==="ok")level="warn"; }
+    if(acc && acc.normal==="D" && k>d && k>0){ notes.push("Kredit dominan pada akun normal-Debet (periksa arah posting)"); if(level==="ok")level="info"; }
+    if(acc && acc.normal==="K" && d>k && d>0){ notes.push("Debet dominan pada akun normal-Kredit (periksa arah posting)"); if(level==="ok")level="info"; }
+    const amt=d+k;
+    if(med>0 && amt > med*5 && amt>1000000){ notes.push("Nominal ekstrem (~"+(amt/med).toFixed(0)+"x median periode)"); if(level==="ok"||level==="info")level="warn"; }
+    if(dt){ const wd=dt.getDay(); if(wd===0||wd===6){ notes.push("Tanggal di hari Sabtu/Minggu"); if(level==="ok")level="info"; } if(dt>today){ notes.push("Tanggal di masa depan"); if(level==="ok"||level==="info")level="warn"; } }
+    if(!(b.uraian||"").trim()){ notes.push("Uraian kosong"); if(level==="ok")level="warn"; }
+    if(!(b.no_bukti||"").trim()){ notes.push("No. bukti kosong"); if(level==="ok")level="info"; }
+    const dk=(b.tanggal||"")+"|"+d+"|"+k+"|"+(b.uraian||"").trim().toLowerCase();
+    if(dup[dk]>1){ notes.push("Kemungkinan duplikat ("+dup[dk]+"x transaksi sama)"); if(level==="ok"||level==="info")level="warn"; }
+    return {level, notes, amt};
+  });
+}
+function badgeAnomaliBB(a){
+  if(!a || a.level==="ok") return '<span style="color:#16a34a;font-size:11px" title="Tidak ada anomali terdeteksi">&#10003; OK</span>';
+  const map={err:{c:"#dc2626",i:"⛔",l:"Error"},warn:{c:"#d97706",i:"⚠️",l:"Perhatian"},info:{c:"#2563eb",i:"ℹ️",l:"Catatan"}};
+  const m=map[a.level]||map.info;
+  return '<span style="display:inline-block;padding:1px 6px;border-radius:6px;background:'+m.c+'22;color:'+m.c+';font-size:10px;font-weight:700;white-space:nowrap">'+m.i+' '+m.l+'</span>'
+    + '<div style="font-size:10px;color:'+m.c+';margin-top:2px;line-height:1.35;max-width:200px">'+a.notes.map(n=>escapeHtml(n)).join('<br>')+'</div>';
+}
+function promptAnomaliBB(){
+  const rows=evalBBAnomRows, anom=evalBBAnomData;
+  if(!rows || !rows.length) return "Tidak ada transaksi Buku Besar untuk dianalisis pada periode ini.";
+  const flagged=rows.map((b,i)=>({b,a:anom[i]})).filter(x=>x.a&&x.a.level!=="ok");
+  const cnt={err:0,warn:0,info:0};
+  flagged.forEach(x=>cnt[x.a.level]=(cnt[x.a.level]||0)+1);
+  const L=[];
+  const r0=rows[0], rN=rows[rows.length-1];
+  L.push("Periode transaksi: "+(r0.tanggal||"-")+" s/d "+(rN.tanggal||"-"));
+  L.push("Total transaksi: "+rows.length+" | anomali: "+flagged.length+" (Error "+(cnt.err||0)+", Perhatian "+(cnt.warn||0)+", Catatan "+(cnt.info||0)+")");
+  L.push("");
+  L.push("Daftar transaksi anomali (maks 30):");
+  flagged.slice(0,30).forEach(x=>{ const b=x.b, a=x.a; L.push("- ["+a.level.toUpperCase()+"] Tgl "+(b.tanggal||"-")+" | NB "+(b.no_bukti||"-")+" | "+(b.uraian||"-")+" | KP "+(b.kp||b.akun||"-")+" | D Rp"+Math.round(Number(b.debet)||0)+" K Rp"+Math.round(Number(b.kredit)||0)+" | Alasan: "+a.notes.join("; ")); });
+  return "Anda adalah auditor koperasi senior Indonesia. Evaluasi anomali Buku Besar berikut. Untuk setiap anomali: jelaskan penyebab, dampak potensial, dan tindakan perbaikan konkret. Prioritaskan Error > Perhatian > Catatan. Beri rekomendasi pencegahan ke depan & kontrol internal. Bahasa Indonesia, struktur heading markdown.\n\nDATA ANOMALI BUKU BESAR:\n"+L.join("\n");
+}
+function evaluasiGeminiAnomaliBB(targetId, btn){ return runGeminiEval(btn, targetId, promptAnomaliBB); }
+/* V3.60.6: datalist tahun otomatis (2 tahun ke belakang & 2 tahun ke depan) utk input tahun ketik manual */
+function tahunDatalistHTML(){
+  const y=new Date().getFullYear(); let o="";
+  for(let t=y-2;t<=y+2;t++) o+='<option value="'+t+'">';
+  return '<datalist id="tahunList">'+o+'</datalist>';
+}
 function renderRiwayatBukuBesar(){
   const isAdmin = currentUser && currentUser.role === "admin";
   const all = bukuBesarRowsRaw();
@@ -3343,9 +3409,10 @@ function renderRiwayatBukuBesar(){
     + '<button class="btn btn-ghost btn-sm" onclick="exportRiwayatBBXLSX()" title="Export Excel (.xlsx)">📊 Excel</button>'
     + '</div>';
   if (!rows.length) return filter+'<p style="color:var(--muted);font-size:13px">Belum ada transaksi pada periode ini.</p>';
-  return filter+'<div class="table-wrap"><table style="font-size:12px"><thead><tr>'+(isAdmin?'<th style="width:26px;text-align:center"><input type="checkbox" title="Pilih semua" onclick="bbToggleAll(this)"></th>':'')+'<th>Tgl</th><th>NB</th><th>Uraian</th><th>Akun</th><th class="num">D</th><th class="num">K</th><th></th></tr></thead><tbody>'+
-    rows.map(b=>'<tr>'+(isAdmin?'<td style="text-align:center"><input type="checkbox" name="bbRow" value="'+b.id+'"></td>':'')+'<td>'+fmtTgl(b.tanggal)+'</td><td>'+escapeHtml(b.no_bukti||'')+'</td><td>'+escapeHtml(b.uraian||'')+'</td><td>'+escapeHtml(b.akun||b.kp||'')+'</td><td class="num">'+fmtIDR(Number(b.debet)||0)+'</td><td class="num">'+fmtIDR(Number(b.kredit)||0)+'</td><td>'+(b.id?'<button class="btn btn-del btn-sm" title="Hapus" onclick="hapusBukuBesar('+b.id+')">🗑</button>':'')+'</td></tr>').join('')+
-    '</tbody></table></div>'+(isAdmin?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center"><button class="btn btn-del btn-sm" onclick="hapusBBTerpilih()">🗑 Hapus Terpilih</button><button class="btn btn-danger btn-sm" onclick="hapusSemuaBB()">⚠ Hapus SEMUA Transaksi Buku Besar</button><span style="font-size:12px;color:var(--muted)">Admin: hapus langsung permanen (bypass antrian persetujuan).</span></div>':'');
+  const anom=setEvalBBAnomContext(rows);
+  return filter+'<div class="table-wrap"><table style="font-size:12px"><thead><tr>'+(isAdmin?'<th style="width:26px;text-align:center"><input type="checkbox" title="Pilih semua" onclick="bbToggleAll(this)"></th>':'')+'<th>Tgl</th><th>NB</th><th>Uraian</th><th>Akun</th><th class="num">D</th><th class="num">K</th><th>Evaluasi AI</th><th></th></tr></thead><tbody>'+
+    rows.map((b,i)=>'<tr>'+(isAdmin?'<td style="text-align:center"><input type="checkbox" name="bbRow" value="'+b.id+'"></td>':'')+'<td>'+fmtTgl(b.tanggal)+'</td><td>'+escapeHtml(b.no_bukti||'')+'</td><td>'+escapeHtml(b.uraian||'')+'</td><td>'+escapeHtml(b.akun||b.kp||'')+'</td><td class="num">'+fmtIDR(Number(b.debet)||0)+'</td><td class="num">'+fmtIDR(Number(b.kredit)||0)+'</td><td>'+badgeAnomaliBB(anom[i])+'</td><td>'+(b.id?'<button class="btn btn-del btn-sm" title="Hapus" onclick="hapusBukuBesar('+b.id+')">🗑</button>':'')+'</td></tr>').join('')+
+    '</tbody></table></div><div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn btn-primary btn-sm" onclick="evaluasiGeminiAnomaliBB(\'bbRiwayatAiOut\', this)">🤖 Analisis Anomali AI</button> <button class="btn btn-ghost btn-sm" onclick="openAiSettings()">⚙️ AI</button><span style="font-size:11px;color:var(--muted)">Evaluasi otomatis tiap baris</span></div><div id="bbRiwayatAiOut" style="margin-top:10px;display:none"></div>'+(isAdmin?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center"><button class="btn btn-del btn-sm" onclick="hapusBBTerpilih()">🗑 Hapus Terpilih</button><button class="btn btn-danger btn-sm" onclick="hapusSemuaBB()">⚠ Hapus SEMUA Transaksi Buku Besar</button><span style="font-size:12px;color:var(--muted)">Admin: hapus langsung permanen (bypass antrian persetujuan).</span></div>':'');
 }
 
 function renderRiwayatPinjaman(){
@@ -4151,7 +4218,7 @@ function pageUploadBukuBesar(){
   if (!currentUser || !["bendahara","manager","admin"].includes(currentUser.role)){
     return pageGate("Upload Buku Besar", "Halaman ini khusus untuk Bendahara &amp; Admin.");
   }
-  const optTahun = Array.from({length:16},(_,i)=>2015+i).map(y=>`<option value="${y}"${y===2023?' selected':''}>${y}</option>`).join(""); /* V3.60.5: mulai 2015 */
+  /* V3.60.6: tahun ketik manual + datalist otomatis (2 thn ke belakang & ke depan) — lihat helper tahunDatalistHTML() */
   return `
   <section class="page active">
     <div class="container">
@@ -4160,7 +4227,7 @@ function pageUploadBukuBesar(){
       <div class="card">
         <h3>📤 Upload File Excel</h3>
         <div class="form-grid">
-          <div class="form-group"><label>Tahun</label><select id="ubb_tahun" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:8px">${optTahun}</select></div>
+          <div class="form-group"><label>Tahun</label><input type="number" id="ubb_tahun" list="tahunList" min="2015" max="2099" value="${new Date().getFullYear()}" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:8px">${tahunDatalistHTML()} <span style="font-size:11px;color:var(--muted)">bisa diketik manual</span></div>
           <div class="form-group" style="grid-column:1/-1"><label>File Excel (.xlsx)</label><input type="file" id="ubb_file" accept=".xlsx" onchange="parseBukuBesarXlsx(this.files[0])"></div>
         </div>
         <div id="ubbPreview" style="display:none;margin-top:14px"></div>
