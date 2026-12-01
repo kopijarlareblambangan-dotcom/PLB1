@@ -4402,7 +4402,7 @@ async function importBukuBesar(){
         inserted += chunk.length;
       }
       toast(`✅ ${_imp.mapped.length} transaksi tahun ${tahun} diimpor${_imp.skipped.length?". ⚠️ "+_imp.skipped.length+" baris KP tidak standar diabaikan":""}.`, "success");
-      await syncFromSupabase();
+      await syncTableBukuBesar();
     } else {
       let arr = loadArr("demo_buku_besar");
       if (replace){ arr = arr.filter(b => (b.tanggal||"").slice(0,4) !== String(tahun)); }
@@ -4563,6 +4563,66 @@ function exportNeracaSaldoXLSX(){
   const periode=(evalBBBulan?evalBBBulan+"_":"")+evalBBTahun;
   exportAOAXLSX(aoa, "Neraca_Saldo_BukuBesar_"+periode+".xlsx", "Neraca Saldo");
 }
+/* ===== V3.60.8: Hemat Supabase + lazy-load 'Tampilkan' ===== */
+function lazyShow(btnId, containerId, factory, afterFn){
+  const btn=$(btnId), c=$(containerId);
+  if(!btn||!c) return;
+  c.innerHTML = (typeof factory==="function") ? factory() : (factory||"");
+  btn.style.display = "none";
+  if (typeof afterFn==="function") afterFn();
+}
+/* Re-sync HANYA tabel buku_besar (1 tabel) — sebelumnya setelah import/hapus BB memicu syncFromSupabase
+   yang re-fetch 13 tabel. buku_besar bisa ribuan baris -> ini penghematan Supabase terbesar. */
+async function syncTableBukuBesar(){
+  if (!IS_LIVE || !sb) return;
+  try {
+    const all=[]; const PAGE=1000; let from=0;
+    while(true){
+      const { data, error } = await sb.from("buku_besar").select("*").order("id",{ascending:true}).range(from, from+PAGE-1);
+      if (error) break;
+      if (!data || !data.length) break;
+      all.push(...data);
+      if (data.length < PAGE) break;
+      from += PAGE;
+    }
+    if (all.length){
+      liveBukuBesar = all.map(b => ({
+        id:b.id, ku:b.ku||"104", kb:b.kb||"", tanggal:b.tanggal,
+        no_bukti:b.no_bukti||"", uraian:b.uraian||"",
+        kp:b.kp||"", sub:b.sub||"", akun:b.akun||"",
+        debet:Number(b.debet)||0, kredit:Number(b.kredit)||0
+      }));
+    }
+  } catch(e){ console.warn("syncTableBukuBesar:", e.message||e); }
+}
+/* Factory fn untuk 4 section berat pageEvaluasiBB — baca window.evalBBAgg (di-cache saat render page) */
+function htmlEvalBBNeracaSaldo(){
+  const a=window.evalBBAgg; if(!a||!a.accs) return '<p style="color:var(--muted);font-size:13px">Belum ada data.</p>';
+  return '<div class="table-wrap"><table class="table-fin"><thead><tr><th>KP</th><th>Nama Akun</th><th>Kelompok</th><th>Normal</th><th class="num">Debet</th><th class="num">Kredit</th><th class="num">Saldo</th></tr></thead><tbody>'
+    + a.accs.map(x=>'<tr><td><code>'+x.kp+'</code></td><td>'+escapeHtml(x.nama)+'</td><td>'+escapeHtml(x.kel)+'</td><td>'+x.normal+'</td><td class="num">'+fmtIDR(x.debet)+'</td><td class="num">'+fmtIDR(x.kredit)+'</td><td class="num" style="font-weight:700">'+fmtIDR(x.saldo)+'</td></tr>').join("")
+    + '<tr style="font-weight:700;background:var(--primary);color:#fff"><td colspan="4">TOTAL</td><td class="num">'+fmtIDR(a.totalD)+'</td><td class="num">'+fmtIDR(a.totalK)+'</td><td class="num">'+fmtIDR(a.balance)+'</td></tr>'
+    + '</tbody></table></div>'
+    + '<button class="btn btn-ghost btn-sm" style="margin-top:8px" onclick="exportNeracaSaldoXLSX()">📊 Export Excel</button>';
+}
+function htmlEvalBBPerBulan(){
+  const a=window.evalBBAgg; if(!a||!a.months) return '<p style="color:var(--muted);font-size:13px">Belum ada data.</p>';
+  return '<div style="height:240px"><canvas id="chartEvalBBMonth"></canvas></div>'
+    + '<div class="table-wrap" style="margin-top:10px"><table class="table-fin" style="font-size:12px"><thead><tr><th>Bulan</th><th class="num">Debet</th><th class="num">Kredit</th><th class="num">Net</th></tr></thead><tbody>'
+    + a.months.map(m=>'<tr><td>'+m.bulan+'</td><td class="num">'+fmtIDR(m.debet)+'</td><td class="num">'+fmtIDR(m.kredit)+'</td><td class="num">'+fmtIDR(m.debet-m.kredit)+'</td></tr>').join("")
+    + '</tbody></table></div>';
+}
+function htmlEvalBBPerKelompok(){
+  const a=window.evalBBAgg; if(!a||!a.kels) return '<p style="color:var(--muted);font-size:13px">Belum ada data.</p>';
+  return '<div class="table-wrap"><table class="table-fin" style="font-size:12px"><thead><tr><th>Kelompok</th><th class="num">Debet</th><th class="num">Kredit</th><th class="num">Net</th></tr></thead><tbody>'
+    + a.kels.map(k=>'<tr><td>'+escapeHtml(k.kel)+'</td><td class="num">'+fmtIDR(k.debet)+'</td><td class="num">'+fmtIDR(k.kredit)+'</td><td class="num">'+fmtIDR(k.debet-k.kredit)+'</td></tr>').join("")
+    + '</tbody></table></div>';
+}
+function htmlEvalBBTop10(){
+  const a=window.evalBBAgg; if(!a||!a.top) return '<p style="color:var(--muted);font-size:13px">Belum ada data.</p>';
+  return '<div class="table-wrap"><table class="table-fin" style="font-size:12px"><thead><tr><th>Tgl</th><th>NB</th><th>Uraian</th><th>KP</th><th class="num">Debet</th><th class="num">Kredit</th></tr></thead><tbody>'
+    + a.top.map(t=>'<tr><td>'+fmtTgl(t.tgl)+'</td><td>'+escapeHtml(t.nb||'')+'</td><td>'+escapeHtml(t.ur||'')+'</td><td><code>'+(t.kp||'')+'</code></td><td class="num">'+fmtIDR(t.d)+'</td><td class="num">'+fmtIDR(t.k)+'</td></tr>').join("")
+    + '</tbody></table></div>';
+}
 function pageEvaluasiBB(){
   if (!currentUser || !["pengawas","bendahara","manager","admin"].includes(currentUser.role)){
     return pageGate("Evaluasi Buku Besar", "Halaman ini khusus untuk Pengawas, Bendahara, Manager &amp; Admin.");
@@ -4570,6 +4630,7 @@ function pageEvaluasiBB(){
   const years=bbYearsListFull();
   if(!years.includes(String(evalBBTahun))) evalBBTahun=Number(years[0]);
   const agg=computeBBAggregate(evalBBBulan, evalBBTahun);
+  window.evalBBAgg = agg;
   const periode=(evalBBBulan?evalBBBulan+" ":"Januari–Desember ")+evalBBTahun;
   const optT=years.map(y=>'<option value="'+y+'"'+(String(evalBBTahun)===y?' selected':'')+'>'+y+'</option>').join("");
   const optB='<option value=""'+(evalBBBulan===""?' selected':'')+'>Semua Bulan</option>'+BULAN_ID.map(b=>'<option value="'+b+'"'+(b===evalBBBulan?' selected':'')+'>'+b+'</option>').join("");
@@ -4595,32 +4656,25 @@ function pageEvaluasiBB(){
       </div>
       <div class="card" style="margin-bottom:14px">
         <h3>📊 Neraca Saldo (per Akun)</h3>
-        <div class="table-wrap"><table class="table-fin"><thead><tr><th>KP</th><th>Nama Akun</th><th>Kelompok</th><th>Normal</th><th class="num">Debet</th><th class="num">Kredit</th><th class="num">Saldo</th></tr></thead><tbody>
-        ${agg.accs.map(a=>'<tr><td><code>'+a.kp+'</code></td><td>'+escapeHtml(a.nama)+'</td><td>'+escapeHtml(a.kel)+'</td><td>'+a.normal+'</td><td class="num">'+fmtIDR(a.debet)+'</td><td class="num">'+fmtIDR(a.kredit)+'</td><td class="num" style="font-weight:700">'+fmtIDR(a.saldo)+'</td></tr>').join("")}
-        <tr style="font-weight:700;background:var(--primary);color:#fff"><td colspan="4">TOTAL</td><td class="num">${fmtIDR(agg.totalD)}</td><td class="num">${fmtIDR(agg.totalK)}</td><td class="num">${fmtIDR(agg.balance)}</td></tr>
-        </tbody></table></div>
-        <button class="btn btn-ghost btn-sm" style="margin-top:8px" onclick="exportNeracaSaldoXLSX()">📊 Export Excel</button>
+        <button class="btn btn-primary btn-sm" id="btnEvalNS" onclick="lazyShow('btnEvalNS','boxEvalNS',htmlEvalBBNeracaSaldo)">📊 Tampilkan Neraca Saldo</button>
+        <div id="boxEvalNS" style="margin-top:10px"></div>
       </div>
       <div class="grid-2">
         <div class="card">
           <h3>📈 Per Bulan</h3>
-          <div style="height:240px"><canvas id="chartEvalBBMonth"></canvas></div>
-          <div class="table-wrap" style="margin-top:10px"><table class="table-fin" style="font-size:12px"><thead><tr><th>Bulan</th><th class="num">Debet</th><th class="num">Kredit</th><th class="num">Net</th></tr></thead><tbody>
-          ${agg.months.map(m=>'<tr><td>'+m.bulan+'</td><td class="num">'+fmtIDR(m.debet)+'</td><td class="num">'+fmtIDR(m.kredit)+'</td><td class="num">'+fmtIDR(m.debet-m.kredit)+'</td></tr>').join("")}
-          </tbody></table></div>
+          <button class="btn btn-primary btn-sm" id="btnEvalPB" onclick="lazyShow('btnEvalPB','boxEvalPB',htmlEvalBBPerBulan,renderEvalBBChart)">📊 Tampilkan Per Bulan</button>
+          <div id="boxEvalPB" style="margin-top:10px"></div>
         </div>
         <div class="card">
           <h3>🗂 Per Kelompok Akun</h3>
-          <div class="table-wrap"><table class="table-fin" style="font-size:12px"><thead><tr><th>Kelompok</th><th class="num">Debet</th><th class="num">Kredit</th><th class="num">Net</th></tr></thead><tbody>
-          ${agg.kels.map(k=>'<tr><td>'+escapeHtml(k.kel)+'</td><td class="num">'+fmtIDR(k.debet)+'</td><td class="num">'+fmtIDR(k.kredit)+'</td><td class="num">'+fmtIDR(k.debet-k.kredit)+'</td></tr>').join("")}
-          </tbody></table></div>
+          <button class="btn btn-primary btn-sm" id="btnEvalPK" onclick="lazyShow('btnEvalPK','boxEvalPK',htmlEvalBBPerKelompok)">📊 Tampilkan Per Kelompok</button>
+          <div id="boxEvalPK" style="margin-top:10px"></div>
         </div>
       </div>
       <div class="card" style="margin-top:14px">
         <h3>🏆 Top 10 Transaksi Terbesar</h3>
-        <div class="table-wrap"><table class="table-fin" style="font-size:12px"><thead><tr><th>Tgl</th><th>NB</th><th>Uraian</th><th>KP</th><th class="num">Debet</th><th class="num">Kredit</th></tr></thead><tbody>
-        ${agg.top.map(t=>'<tr><td>'+fmtTgl(t.tgl)+'</td><td>'+escapeHtml(t.nb||'')+'</td><td>'+escapeHtml(t.ur||'')+'</td><td><code>'+(t.kp||'')+'</code></td><td class="num">'+fmtIDR(t.d)+'</td><td class="num">'+fmtIDR(t.k)+'</td></tr>').join("")}
-        </tbody></table></div>
+        <button class="btn btn-primary btn-sm" id="btnEvalT10" onclick="lazyShow('btnEvalT10','boxEvalT10',htmlEvalBBTop10)">📊 Tampilkan Top 10</button>
+        <div id="boxEvalT10" style="margin-top:10px"></div>
       </div>
       <div class="card" style="margin-top:14px;background:linear-gradient(135deg,#eff6ff,#ede9fe)">
         <h3>🤖 Analisis AI Gemini</h3>
