@@ -648,6 +648,7 @@ html[data-dark] #cmdk input{background:#162036;border-color:#3a4f78;color:#f1f5f
       <div id="userMenu" class="hidden" style="display:flex;align-items:center;gap:8px">
         <img id="userAvatar" alt="Foto profil" style="width:34px;height:34px;border-radius:50%;object-fit:cover;border:2px solid var(--accent);display:none" onerror="this.style.display='none'" onclick="nav('profil')" title="Lihat profil">
         <span id="userInfo" style="font-size:13px"></span>
+        <button class="btn btn-ghost btn-sm" id="btnRefreshData" onclick="refreshDataNow()" title="Muat ulang data dari server" style="display:none">🔄</button>
         <button class="btn btn-ghost btn-sm" onclick="logout()">Keluar</button>
       </div>
     </div>
@@ -1491,6 +1492,7 @@ function logout(){
 function updateUserUI(){
   $("btnLogin").classList.toggle("hidden", !!currentUser);
   $("userMenu").classList.toggle("hidden", !currentUser);
+  const _rb = $("btnRefreshData"); if (_rb) _rb.style.display = (currentUser && IS_LIVE) ? "" : "none";
   if (currentUser){
     const roleLabel = {admin:"Admin", bendahara:"Bendahara", manager:"Manager", sekretaris:"Sekretaris", pengurus:"Pengurus", pengawas:"Pengawas", anggota:"Anggota"}[currentUser.role];
     $("userInfo").innerHTML = `${escapeHtml(currentUser.nama)} <span class="badge badge-${currentUser.role}">${roleLabel}</span>` + (!IS_LIVE ? '<span class="tag-demo">DEMO</span>' : '');
@@ -1980,6 +1982,13 @@ function pageLaporan(){
               </tbody>
             </table>
           </div>`; };
+  window._lapDetailBB = function(){ return `${setEvalBBAnomContext(bbRows) && bbRows.length ? `<div class="table-wrap"><table class="table-fin">
+            <thead><tr><th>TGL</th><th>NB</th><th>Uraian</th><th>KP</th><th>Akun</th><th class="num">Debet</th><th class="num">Kredit</th><th>Evaluasi AI</th></tr></thead>
+            <tbody>${bbRows.map((b,i)=>{ const d=new Date(b.tanggal); const tgl=String(d.getDate()).padStart(2,'0')+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getFullYear()).slice(2); return `<tr>
+              <td>${tgl}</td><td>${escapeHtml(b.no_bukti||'')}</td><td>${escapeHtml(b.uraian||'')}</td><td><code>${escapeHtml(b.kp||'')}</code></td><td>${escapeHtml(b.akun||'')}</td>
+              <td class="num">${b.debet?fmtIDR(b.debet):''}</td><td class="num">${b.kredit?fmtIDR(b.kredit):''}</td><td>${badgeAnomaliBB(evalBBAnomData[i])}</td></tr>`; }).join("")}
+            <tr style="font-weight:700;background:var(--primary);color:#fff"><td colspan="5">TOTAL</td><td class="num">${fmtIDR(bbRows.reduce((s,b)=>s+(b.debet||0),0))}</td><td class="num">${fmtIDR(bbRows.reduce((s,b)=>s+(b.kredit||0),0))}</td><td></td></tr>
+            </tbody></table></div><div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn btn-primary btn-sm" onclick="evaluasiGeminiAnomaliBB('bbTabAiOut', this)">🤖 Analisis Anomali AI</button> <button class="btn btn-ghost btn-sm" onclick="openAiSettings()">⚙️ AI</button><span style="font-size:11px;color:var(--muted)">Evaluasi otomatis tiap baris + analisis AI</span></div><div id="bbTabAiOut" style="margin-top:10px;display:none"></div>` : `<p style="text-align:center;color:var(--muted);padding:24px">Belum ada transaksi Buku Besar untuk periode ${periodeLabel}. Input transaksi di menu <strong>Input Laporan → Input Buku Besar</strong>.</p>`}`; };
   return `
   <section class="page active">
     <div class="container">
@@ -2061,13 +2070,7 @@ function pageLaporan(){
               <button class="btn btn-ghost btn-sm" onclick="cetakExcel('bukubesar')">📊 Excel</button>
             </div>
           </div>
-          ${setEvalBBAnomContext(bbRows) && bbRows.length ? `<div class="table-wrap"><table class="table-fin">
-            <thead><tr><th>TGL</th><th>NB</th><th>Uraian</th><th>KP</th><th>Akun</th><th class="num">Debet</th><th class="num">Kredit</th><th>Evaluasi AI</th></tr></thead>
-            <tbody>${bbRows.map((b,i)=>{ const d=new Date(b.tanggal); const tgl=String(d.getDate()).padStart(2,'0')+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getFullYear()).slice(2); return `<tr>
-              <td>${tgl}</td><td>${escapeHtml(b.no_bukti||'')}</td><td>${escapeHtml(b.uraian||'')}</td><td><code>${escapeHtml(b.kp||'')}</code></td><td>${escapeHtml(b.akun||'')}</td>
-              <td class="num">${b.debet?fmtIDR(b.debet):''}</td><td class="num">${b.kredit?fmtIDR(b.kredit):''}</td><td>${badgeAnomaliBB(evalBBAnomData[i])}</td></tr>`; }).join("")}
-            <tr style="font-weight:700;background:var(--primary);color:#fff"><td colspan="5">TOTAL</td><td class="num">${fmtIDR(bbRows.reduce((s,b)=>s+(b.debet||0),0))}</td><td class="num">${fmtIDR(bbRows.reduce((s,b)=>s+(b.kredit||0),0))}</td><td></td></tr>
-            </tbody></table></div><div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn btn-primary btn-sm" onclick="evaluasiGeminiAnomaliBB('bbTabAiOut', this)">🤖 Analisis Anomali AI</button> <button class="btn btn-ghost btn-sm" onclick="openAiSettings()">⚙️ AI</button><span style="font-size:11px;color:var(--muted)">Evaluasi otomatis tiap baris + analisis AI</span></div><div id="bbTabAiOut" style="margin-top:10px;display:none"></div>` : `<p style="text-align:center;color:var(--muted);padding:24px">Belum ada transaksi Buku Besar untuk periode ${periodeLabel}. Input transaksi di menu <strong>Input Laporan → Input Buku Besar</strong>.</p>`}
+          <button class="btn btn-primary btn-sm" id="btnLapDetailBB" onclick="lazyShow('btnLapDetailBB','boxLapDetailBB',window._lapDetailBB)">📊 Tampilkan Detail Transaksi Buku Besar</button><div id="boxLapDetailBB" style="margin-top:10px"></div>
         </div>
       </div>
 
@@ -2398,7 +2401,7 @@ async function submitKegiatan(e){
     if (IS_LIVE && sb){
       const { error } = await sb.from("kegiatan").update(data).eq("id", editKegiatanId);
       if (error){ toast("Gagal update kegiatan: "+error.message,"error"); return; }
-      toast("Kegiatan diperbarui.","success"); await syncFromSupabase();
+      toast("Kegiatan diperbarui.","success"); await syncFromSupabase(true);
     } else {
       let arr = loadArr("demo_kegiatan");
       const it = arr.find(x=>String(x.id)===String(editKegiatanId));
@@ -2424,7 +2427,7 @@ async function saveRecord(table, data, label){
     if (error){ toast("Gagal simpan "+label+": "+error.message, "error"); return false; }
     toast(label+" tersimpan ke Supabase.", "success");
     // Refresh data from Supabase so new input appears immediately
-    await syncFromSupabase();
+    await syncFromSupabase(true);
   } else {
     // Demo: simpan ke localStorage agar tampil di reload
     const key = "demo_"+table;
@@ -2501,7 +2504,7 @@ async function _simpanPengajuanImpl(){
     await sb.from("pengajuan_pinjaman").insert(data).select().then(({ data: r, error }) => {
       if (error){ toast("Gagal simpan pengajuan: "+error.message,"error"); return; }
       done(r && r[0] && r[0].id ? r[0].id : "tersimpan");
-      syncFromSupabase();
+      syncFromSupabase(true);
     });
   } else {
     const arr = loadArr("demo_pengajuan_pinjaman");
@@ -2568,7 +2571,7 @@ async function approvePengajuanManager(id){
         return;
       }
       toast("Pengajuan #"+id+" disetujui Manager — menunggu Bendahara.","success");
-      await syncFromSupabase(); renderPage("input");
+      await syncFromSupabase(true); renderPage("input");
     } catch(err){ toast("Gagal approve Manager: "+(err.message||err),"error"); }
   } else {
     const arr = loadArr("demo_pengajuan_pinjaman");
@@ -2600,7 +2603,7 @@ async function _approvePengajuanImpl(id){
       // hanya berhasil bila status MASIH "diajukan" (melindungi dari approve ganda / dua petugas bersamaan)
       const { data: upd, error: e1 } = await sb.from("pengajuan_pinjaman").update({ status:"disetujui", bulan_disburse:bulan, tahun_disburse:tahun, approved_by:currentUser.id, approved_at:new Date().toISOString() }).eq("id", id).eq("status","diajukan").select();
       if (e1) throw e1;
-      if (!upd || !upd.length){ toast("Pengajuan #"+id+" sudah diproses petugas lain.","info"); await syncFromSupabase(); renderPage("input"); return; }
+      if (!upd || !upd.length){ toast("Pengajuan #"+id+" sudah diproses petugas lain.","info"); await syncFromSupabase(true); renderPage("input"); return; }
       const { error: e2 } = await sb.from("pinjaman").insert({ bulan:BULAN_ID[bulan-1], tahun, kategori, nilai:Number(p.pokok)||0, created_by:currentUser.id });
       if (e2){   // batalkan status agar data tidak menggantung "disetujui" tanpa pinjaman
         await sb.from("pengajuan_pinjaman").update({ status:"diajukan", bulan_disburse:null, tahun_disburse:null, approved_by:null, approved_at:null }).eq("id", id);
@@ -2619,7 +2622,7 @@ async function _approvePengajuanImpl(id){
         if (okJ===false) toast("Pengajuan disetujui, TETAPI jurnal pencairan (DV-"+id+") gagal tercatat. Input manual di Buku Besar.","error");
       }
       toast("Pengajuan disetujui — masuk data pinjaman "+BULAN_ID[bulan-1]+" "+tahun+".","success");
-      await syncFromSupabase(); renderPage("input");
+      await syncFromSupabase(true); renderPage("input");
     } catch(err){ toast("Gagal approve: "+(err.message||err),"error"); }
   } else {
     const arr = loadArr("demo_pengajuan_pinjaman");
@@ -2650,7 +2653,7 @@ async function rejectPengajuan(id){
     try {
       const { error } = await sb.from("pengajuan_pinjaman").update({ status:"ditolak", catatan, approved_by:currentUser.id, approved_at:new Date().toISOString() }).eq("id", id).eq("status","diajukan");
       if (error) throw error;
-      toast("Pengajuan ditolak.","info"); await syncFromSupabase(); renderPage("input");
+      toast("Pengajuan ditolak.","info"); await syncFromSupabase(true); renderPage("input");
     } catch(err){ toast("Gagal: "+(err.message||err),"error"); }
   } else {
     const arr = loadArr("demo_pengajuan_pinjaman");
@@ -2877,7 +2880,7 @@ async function approveHapusManager(qid){
   if (IS_LIVE && sb){
     const { error } = await sb.from("penghapusan_queue").update({ manager_approved_by: currentUser.id, manager_approved_at: new Date().toISOString(), status:"mgr_ok" }).eq("id", qid);
     if (error){ if (/penghapusan_queue/i.test(error.message||"")) toast("Tabel antrian penghapusan belum ada. Jalankan SQL migrasi v3.60.","error"); else toast("Gagal: "+error.message,"error"); return; }
-    await syncFromSupabase(); renderPage("input");
+    await syncFromSupabase(true); renderPage("input");
   } else {
     const arr = loadArr("demo_penghapusan_queue"); const it = arr.find(x=>String(x.id)===String(qid));
     if (it){ it.manager_approved_by = currentUser.id; it.manager_approved_at = new Date().toISOString(); it.status = "mgr_ok"; }
@@ -2896,7 +2899,7 @@ async function approveHapusBendahara(qid){
       const { error } = await sb.from("penghapusan_queue").update({ bendahara_approved_by: currentUser.id, bendahara_approved_at: new Date().toISOString(), status:"done", executed_at: new Date().toISOString() }).eq("id", qid);
       if (error) throw error;
       toast("Penghapusan dieksekusi (Manager & Bendahara OK): "+e.label,"success");
-      await syncFromSupabase(); renderPage("input");
+      await syncFromSupabase(true); renderPage("input");
     } else {
       const arr = loadArr("demo_penghapusan_queue"); const it = arr.find(x=>String(x.id)===String(qid));
       if (it){ it.bendahara_approved_by = currentUser.id; it.status = "done"; it.executed_at = new Date().toISOString(); }
@@ -2910,7 +2913,7 @@ async function batalHapus(qid){
   if (!confirm("Batalkan pengajuan hapus ini?")) return;
   if (IS_LIVE && sb){
     await sb.from("penghapusan_queue").update({ status:"cancelled" }).eq("id", qid);
-    await syncFromSupabase(); renderPage("input");
+    await syncFromSupabase(true); renderPage("input");
   } else {
     const arr = loadArr("demo_penghapusan_queue"); const it = arr.find(x=>String(x.id)===String(qid));
     if (it){ it.status = "cancelled"; }
@@ -2976,7 +2979,7 @@ async function hapusPengajuan(id){
   if (!confirm("AJUKAN hapus pengajuan #"+id+"?\nAlasan: "+alasan+"\n\nPenghapusan butuh persetujuan Manager LALU Bendahara sebelum dieksekusi.")) return;
   if (await requestHapus("pengajuan_pinjaman", id, "Pengajuan #"+id, alasan)){
     toast("Pengajuan hapus dibuat — menunggu persetujuan Manager & Bendahara.","success");
-    if (IS_LIVE && sb) await syncFromSupabase();
+    if (IS_LIVE && sb) await syncFromSupabase(true);
     renderPage("input");
   }
 }
@@ -2986,7 +2989,7 @@ async function hapusBukuBesar(id){
   if (!confirm("AJUKAN hapus transaksi Buku Besar #"+id+"?\nAlasan: "+alasan+"\n\nButuh persetujuan Manager LALU Bendahara.")) return;
   if (await requestHapus("buku_besar", id, "Transaksi BB #"+id, alasan)){
     toast("Pengajuan hapus dibuat — menunggu Manager & Bendahara.","success");
-    if (IS_LIVE && sb) await syncFromSupabase();
+    if (IS_LIVE && sb) await syncFromSupabase(true);
     renderPage("input");
   }
 }
@@ -2996,7 +2999,7 @@ async function hapusPinjaman(id){
   if (!confirm("AJUKAN hapus data pinjaman #"+id+"?\nAlasan: "+alasan+"\n\nButuh persetujuan Manager LALU Bendahara.")) return;
   if (await requestHapus("pinjaman", id, "Pinjaman #"+id, alasan)){
     toast("Pengajuan hapus dibuat — menunggu Manager & Bendahara.","success");
-    if (IS_LIVE && sb) await syncFromSupabase();
+    if (IS_LIVE && sb) await syncFromSupabase(true);
     renderPage("input");
   }
 }
@@ -3006,7 +3009,7 @@ async function hapusPelunasan(id){
   if (!confirm("AJUKAN hapus pelunasan #"+id+"?\nAlasan: "+alasan+"\nJurnal Buku Besar terkait akan dihapus saat dieksekusi.\n\nButuh persetujuan Manager LALU Bendahara.")) return;
   if (await requestHapus("pelunasan_pinjaman", id, "Pelunasan #"+id, alasan)){
     toast("Pengajuan hapus pelunasan dibuat — menunggu Manager & Bendahara.","success");
-    if (IS_LIVE && sb) await syncFromSupabase();
+    if (IS_LIVE && sb) await syncFromSupabase(true);
     renderPage("input");
   }
 }
@@ -3212,7 +3215,7 @@ async function importSimpananWajib(){
       if ((await _bbInsertRows(_jr)) === false) toast("Setoran tersimpan TETAPI jurnal Buku Besar gagal. Hubungi admin sebelum impor ulang.","error");
       const { data: sw }=await sb.from("simpanan_wajib_bulanan").select("*"); liveSimpananWajibBulanan=sw||[];
       toast("✅ "+inserted+" setoran simpanan wajib + "+_jr.length+" baris jurnal terimpor.","success");
-      await syncFromSupabase();
+      await syncFromSupabase(true);
     } else {
       let arr=loadArr("demo_simpanan_wajib_bulanan");
       const now=new Date().toISOString();
@@ -3233,7 +3236,7 @@ async function hapusSimpananWajib(id){
   if (!confirm("AJUKAN hapus setoran simpanan wajib #"+id+"?\nAlasan: "+alasan+"\nJurnal Buku Besar terkait akan dihapus saat dieksekusi.\n\nButuh persetujuan Manager LALU Bendahara.")) return;
   if (await requestHapus("simpanan_wajib_bulanan", id, "Setoran SW #"+id, alasan)){
     toast("Pengajuan hapus dibuat — menunggu Manager & Bendahara.","success");
-    if (IS_LIVE && sb) await syncFromSupabase();
+    if (IS_LIVE && sb) await syncFromSupabase(true);
     renderPage("input");
   }
 }
@@ -3279,7 +3282,7 @@ async function hapusBBTerpilih(){
         const { error } = await sb.from("buku_besar").delete().in("id", ids.slice(i,i+100));
         if (error){ toast("Gagal hapus: "+error.message,"error"); return; }
       }
-      await syncFromSupabase();
+      await syncFromSupabase(true);
     } else {
       let arr = loadArr("demo_buku_besar");
       const set = new Set(ids.map(String));
@@ -3300,7 +3303,7 @@ async function hapusSemuaBB(){
     if (IS_LIVE && sb){
       const { error } = await sb.from("buku_besar").delete().gte("tanggal","1900-01-01");
       if (error){ toast("Gagal hapus semua: "+error.message,"error"); return; }
-      await syncFromSupabase();
+      await syncFromSupabase(true);
     } else {
       localStorage.setItem("demo_buku_besar", JSON.stringify([]));
     }
@@ -3436,7 +3439,7 @@ async function approvePelunasanManager(id){
   if (IS_LIVE && sb){
     const { error } = await sb.from("pelunasan_pinjaman").update({ manager_approved_by: currentUser.id, manager_approved_at: new Date().toISOString(), status:"mgr_ok" }).eq("id", id);
     if (error){ if (/manager_approved|status/i.test(error.message||"")) toast("Kolom persetujuan pelunasan belum ada. Jalankan SQL migrasi v3.60.","error"); else toast("Gagal: "+error.message,"error"); return; }
-    await syncFromSupabase(); renderPage("input");
+    await syncFromSupabase(true); renderPage("input");
   } else {
     const arr = loadArr("demo_pelunasan_pinjaman"); const it = arr.find(x=>String(x.id)===String(id));
     if (it){ it.manager_approved_by = currentUser.id; it.manager_approved_at = new Date().toISOString(); it.status = "mgr_ok"; }
@@ -3456,7 +3459,7 @@ async function confirmPelunasanBendahara(id){
       if (error){ if (/status|approved_by/i.test(error.message||"")) toast("Kolom status pelunasan belum ada. Jalankan SQL migrasi v3.60.","error"); else toast("Gagal: "+error.message,"error"); return; }
       await _bbInsertRows(_journalRowsPelunasan(pel, peng));
       toast("Pelunasan dikonfirmasi — jurnal Buku Besar tercatat.","success");
-      await syncFromSupabase(); renderPage("input");
+      await syncFromSupabase(true); renderPage("input");
     } else {
       const arr = loadArr("demo_pelunasan_pinjaman"); const it = arr.find(x=>String(x.id)===String(id));
       if (it){ it.status = "confirmed"; it.approved_by = currentUser.id; it.approved_at = new Date().toISOString(); }
@@ -3778,7 +3781,7 @@ async function importPelunasan(){
       }
       await _bbInsertRows(_jr);
       toast(`✅ ${inserted} pelunasan + ${_jr.length} baris jurnal Buku Besar terimpor.`, "success");
-      await syncFromSupabase();
+      await syncFromSupabase(true);
     } else {
       let arr = loadArr("demo_pelunasan_pinjaman");
       if (replace){
@@ -4036,7 +4039,7 @@ async function deleteKegiatan(id){
   if (!confirm("Hapus kegiatan:\n"+(k.judul||"")+"?")) return;
   if (IS_LIVE && sb){
     try { const { error } = await sb.from("kegiatan").delete().eq("id", id); if (error) throw error;
-      toast("Kegiatan dihapus.","success"); await syncFromSupabase(); renderPage("kegiatan");
+      toast("Kegiatan dihapus.","success"); await syncFromSupabase(true); renderPage("kegiatan");
     } catch(err){ toast("Gagal hapus: "+(err.message||err),"error"); }
   } else {
     let arr = loadArr("demo_kegiatan");
@@ -4200,7 +4203,7 @@ async function _submitSetoranImpl(e){
     const { error } = await sb.from("anggota").update({ [field]: cur+jumlah }).eq("id", anggota_id);
     if (error){ toast("Jurnal tersimpan, tapi gagal update saldo anggota: "+error.message,"error"); }
     else { toast("Setoran Simpanan "+(jenis==="pokok"?"Pokok":"Wajib")+" "+fmtIDR(jumlah)+" tercatat + jurnal Buku Besar + saldo anggota +.","success"); }
-    await loadAnggota(); await syncFromSupabase();
+    await loadAnggota(); await syncFromSupabase(true);
   } else {
     const a = DEMO.anggota.find(x=>x.id===anggota_id);
     if (a){ if(jenis==="pokok") a.simpanan_pokok=(Number(a.simpanan_pokok)||0)+jumlah; else a.simpanan_wajib=(Number(a.simpanan_wajib)||0)+jumlah; }
@@ -4449,7 +4452,7 @@ async function hapusBukuBesarTahun(tahun){
   if (!confirm(`AJUKAN hapus SEMUA transaksi buku besar tahun ${tahun}?\nAlasan: ${alasan}\n\nButuh persetujuan Manager LALU Bendahara sebelum dieksekusi.`)) return;
   if (await requestHapus("buku_besar_tahun", tahun, "Semua BB tahun "+tahun, alasan)){
     toast("Pengajuan hapus dibuat — menunggu Manager & Bendahara.","success");
-    if (IS_LIVE && sb) await syncFromSupabase();
+    if (IS_LIVE && sb) await syncFromSupabase(true);
     renderPage("uploadbukubesar");
   }
 }
@@ -4592,6 +4595,7 @@ async function syncTableBukuBesar(){
       from += PAGE;
     }
     if (all.length){
+      sbCacheSet("buku_besar", all);
       liveBukuBesar = all.map(b => ({
         id:b.id, ku:b.ku||"104", kb:b.kb||"", tanggal:b.tanggal,
         no_bukti:b.no_bukti||"", uraian:b.uraian||"",
@@ -7094,9 +7098,29 @@ function evaluasiNarasi(rows){
   </p>`;
 }
 
-async function syncFromSupabase(){
+/* V3.60.10: cache browser (localStorage) untuk data Supabase — cache-first + TTL.
+   Mutasi: syncFromSupabase(true) (force). Init/page-load: cache-first (cepat, tanpa fetch ulang). */
+const SB_CACHE_PREFIX="sbc_", SB_CACHE_TTL=5*60*1000;
+function sbCacheGet(name){try{const raw=localStorage.getItem(SB_CACHE_PREFIX+name);if(!raw)return null;const o=JSON.parse(raw);if(!o||Date.now()-o.t>SB_CACHE_TTL)return null;return o.d;}catch(e){return null;}}
+function sbCacheSet(name,data){try{localStorage.setItem(SB_CACHE_PREFIX+name,JSON.stringify({t:Date.now(),d:data}));}catch(e){}}
+function sbCacheClear(){try{Object.keys(localStorage).filter(k=>k.startsWith(SB_CACHE_PREFIX)).forEach(k=>localStorage.removeItem(k));}catch(e){}}
+function sbCacheAgeSec(){try{let mn=Infinity;Object.keys(localStorage).filter(k=>k.startsWith(SB_CACHE_PREFIX)).forEach(k=>{const o=JSON.parse(localStorage.getItem(k)||"{}");if(o&&o.t){const a=(Date.now()-o.t)/1000;if(a<mn)mn=a;}});return mn===Infinity?null:Math.round(mn);}catch(e){return null;}}
+async function refreshDataNow(){
+  if(!IS_LIVE||!sb){toast("Mode demo — data statis, tidak perlu dimuat ulang.","info");return;}
+  const rb=$("btnRefreshData"); if(rb){rb.disabled=true;rb.textContent="⏳";}
+  toast("Memuat ulang data dari server…","info");
+  sbCacheClear();
+  await syncFromSupabase(true);
+  if(typeof currentPage!=="undefined"&&currentPage) renderPage(currentPage);
+  if(rb){rb.disabled=false;rb.textContent="🔄";}
+  const a=sbCacheAgeSec();
+  toast("✓ Data diperbarui dari server"+(a!=null?" (cache segar "+a+" dtk lalu).":".")+"","success");
+}
+async function syncFromSupabase(forceRefresh=false){
   if (!IS_LIVE || !sb) return;
+  let cacheHits=0, fetchMisses=0;
   const fetchTable = async (name) => {
+    if (!forceRefresh) { const _c = sbCacheGet(name); if (_c) { cacheHits++; return _c; } }
     try {
       // V3.56: paginasi karena PostgREST cap default 1000 baris/permintaan.
       // Tanpa ini, tabel > 1000 baris (mis. buku_besar 1991) hanya terambil
@@ -7110,6 +7134,8 @@ async function syncFromSupabase(){
         if (data.length < PAGE) break;
         from += PAGE;
       }
+      if (all.length) sbCacheSet(name, all);
+      fetchMisses++;
       return all;
     } catch(e){ return null; }
   };
@@ -7230,6 +7256,8 @@ async function syncFromSupabase(){
     changed = true;
   }
   liveSynced = true;
+  window._lastSyncSource = (cacheHits>0 && fetchMisses>0) ? "mixed" : (cacheHits>0 ? "cache" : (fetchMisses>0 ? "server" : "none"));
+  window._lastSyncAt = Date.now();
   if (changed){
     // re-render current page to reflect new data
     const active = document.querySelector("nav.main a.active, .side-nav a.active");
@@ -7245,7 +7273,7 @@ window.addEventListener("DOMContentLoaded", () => {
   $("loginModal").addEventListener("click", (e) => { if (e.target === $("loginModal")) closeLogin(); });
   // Live mode: sync data from Supabase (tables may not exist yet — graceful fallback to DEMO)
   if (IS_LIVE && sb){
-    syncFromSupabase();
+    syncFromSupabase().then(()=>{ const s=window._lastSyncSource; if(s==="cache") toast("📂 Data dimuat dari cache browser (cepat). Klik \ud83d\udd04 untuk memperbarui.","info"); else if(s==="server") toast("\ud83c\udf10 Data dimuat dari server Supabase.","success"); });
     sb.auth.getSession().then(async ({ data }) => {
       if (data.session){
         const { data: prof } = await sb.from("profiles").select("*").eq("id", data.session.user.id).single();
@@ -7350,6 +7378,59 @@ window.addEventListener("DOMContentLoaded", () => {
     try{ var a=nav.querySelector("a.active"); if(a && nav.scrollWidth>nav.clientWidth){ var l=a.offsetLeft-(nav.clientWidth-a.offsetWidth)/2; nav.scrollTo({left:l,behavior:"smooth"}); } }catch(e){}
   }).observe(nav,{subtree:true,attributes:true,attributeFilter:["class"]});
 })();
+</script>
+
+<style>
+.chartZoomModal{position:fixed;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;z-index:9999;opacity:0;pointer-events:none;transition:opacity .3s ease;padding:14px}
+.chartZoomModal.show{opacity:1;pointer-events:auto}
+.chartZoomBox{background:#fff;border-radius:14px;padding:16px;max-width:min(1100px,96vw);width:100%;max-height:92vh;display:flex;flex-direction:column;transform:scale(.82);transition:transform .36s cubic-bezier(.2,.85,.3,1.18);box-shadow:0 24px 70px rgba(0,0,0,.42)}
+.chartZoomModal.show .chartZoomBox{transform:scale(1)}
+.chartZoomHead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:12px}
+.chartZoomHead h3{margin:0;font-size:clamp(15px,2.2vw,18px);color:#222}
+.chartZoomBody{flex:1;min-height:0;position:relative}
+#chartZoomCanvas{max-height:76vh}
+.chart-wrap{cursor:zoom-in;position:relative}
+.chart-wrap::after{content:"🔍 klik untuk perbesar";position:absolute;top:4px;right:6px;font-size:10px;color:#666;opacity:0;transition:opacity .2s;pointer-events:none;background:rgba(255,255,255,.85);padding:1px 5px;border-radius:4px;z-index:2}
+.chart-wrap:hover::after{opacity:.8}
+@media (prefers-reduced-motion:reduce){.chartZoomBox,.chartZoomModal{transition:none}}
+@media (max-width:640px){.chartZoomBox{padding:10px;border-radius:10px}}
+</style>
+<div class="chartZoomModal" id="chartZoomModal" onclick="if(event.target===this)closeChartZoom()">
+  <div class="chartZoomBox">
+    <div class="chartZoomHead"><h3 id="chartZoomTitle">Grafik</h3><button class="btn btn-ghost btn-sm" onclick="closeChartZoom()">✕ Tutup</button></div>
+    <div class="chartZoomBody"><canvas id="chartZoomCanvas"></canvas></div>
+  </div>
+</div>
+<script>
+function openChartZoom(srcId){
+  if(typeof Chart==="undefined")return;
+  var src=document.getElementById(srcId);if(!src)return;
+  var inst=Chart.getChart(src);if(!inst)return;
+  var m=document.getElementById("chartZoomModal");if(!m)return;
+  var zc=document.getElementById("chartZoomCanvas");
+  if(window._chartZoomInst){try{window._chartZoomInst.destroy();}catch(e){}window._chartZoomInst=null;}
+  var card=src.closest(".card");var h3=card&&card.querySelector("h3");
+  var tt=document.getElementById("chartZoomTitle");if(tt)tt.textContent=h3?h3.innerText:"Grafik";
+  try{
+    var cfg={type:(inst.config&&inst.config.type)||"bar",data:JSON.parse(JSON.stringify(inst.data)),options:{responsive:true,maintainAspectRatio:false,animation:{duration:450},plugins:{legend:{position:"top",labels:{font:{size:13}}},tooltip:{enabled:true}}}};
+    window._chartZoomInst=new Chart(zc,cfg);
+  }catch(e){toast("Grafik tidak bisa diperbesar.","info");return;}
+  m.classList.add("show");
+}
+function closeChartZoom(){
+  var m=document.getElementById("chartZoomModal");if(!m)return;
+  m.classList.remove("show");
+  setTimeout(function(){if(window._chartZoomInst){try{window._chartZoomInst.destroy();}catch(e){}window._chartZoomInst=null;}},340);
+}
+document.addEventListener("click",function(e){
+  if(!e.target||!e.target.closest)return;
+  var wrap=e.target.closest(".chart-wrap");if(!wrap)return;
+  var cv=wrap.querySelector("canvas");if(!cv)return;
+  if(cv.id==="chartZoomCanvas")return;
+  if(typeof Chart==="undefined"||!Chart.getChart(cv))return;
+  openChartZoom(cv.id);
+});
+document.addEventListener("keydown",function(e){if(e.key==="Escape"){var m=document.getElementById("chartZoomModal");if(m&&m.classList.contains("show"))closeChartZoom();}});
 </script>
 </body>
 </html>
