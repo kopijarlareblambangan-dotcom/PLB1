@@ -271,7 +271,7 @@ td[style*="background:var(--primary-dark)"]{background:var(--primary-dark)!impor
 .stat-icon.purple{background:linear-gradient(135deg,#a78bfa,#6d28d9)}
 .stat-card .val{font-family:var(--f-display);font-size:22px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;letter-spacing:-.02em;line-height:1.2}
 .stat-card .lbl{font-size:12.5px;color:var(--muted)}
-.chart-wrap{background:var(--card);border:1px solid var(--border);border-radius:var(--r-lg);padding:16px;margin:0 auto 16px;box-shadow:var(--shadow-1);aspect-ratio:1/1;width:100%;max-width:460px;box-sizing:border-box;position:relative}
+.chart-wrap{background:var(--card);border:1px solid var(--border);border-radius:var(--r-lg);padding:16px;margin:0 auto 16px;box-shadow:var(--shadow-1);aspect-ratio:1/1;width:100%;max-width:680px;box-sizing:border-box;position:relative}
 .chart-wrap canvas{max-width:100%;display:block}
 
 /* ============================ Formulir ============================ */
@@ -648,7 +648,6 @@ html[data-dark] #cmdk input{background:#162036;border-color:#3a4f78;color:#f1f5f
       <div id="userMenu" class="hidden" style="display:flex;align-items:center;gap:8px">
         <img id="userAvatar" alt="Foto profil" style="width:34px;height:34px;border-radius:50%;object-fit:cover;border:2px solid var(--accent);display:none" onerror="this.style.display='none'" onclick="nav('profil')" title="Lihat profil">
         <span id="userInfo" style="font-size:13px"></span>
-        <button class="btn btn-ghost btn-sm" id="btnRefreshData" onclick="refreshDataNow()" title="Muat ulang data dari server" style="display:none">🔄</button>
         <button class="btn btn-ghost btn-sm" onclick="logout()">Keluar</button>
       </div>
     </div>
@@ -1492,7 +1491,6 @@ function logout(){
 function updateUserUI(){
   $("btnLogin").classList.toggle("hidden", !!currentUser);
   $("userMenu").classList.toggle("hidden", !currentUser);
-  const _rb = $("btnRefreshData"); if (_rb) _rb.style.display = (currentUser && IS_LIVE) ? "" : "none";
   if (currentUser){
     const roleLabel = {admin:"Admin", bendahara:"Bendahara", manager:"Manager", sekretaris:"Sekretaris", pengurus:"Pengurus", pengawas:"Pengawas", anggota:"Anggota"}[currentUser.role];
     $("userInfo").innerHTML = `${escapeHtml(currentUser.nama)} <span class="badge badge-${currentUser.role}">${roleLabel}</span>` + (!IS_LIVE ? '<span class="tag-demo">DEMO</span>' : '');
@@ -7105,17 +7103,6 @@ function sbCacheGet(name){try{const raw=localStorage.getItem(SB_CACHE_PREFIX+nam
 function sbCacheSet(name,data){try{localStorage.setItem(SB_CACHE_PREFIX+name,JSON.stringify({t:Date.now(),d:data}));}catch(e){}}
 function sbCacheClear(){try{Object.keys(localStorage).filter(k=>k.startsWith(SB_CACHE_PREFIX)).forEach(k=>localStorage.removeItem(k));}catch(e){}}
 function sbCacheAgeSec(){try{let mn=Infinity;Object.keys(localStorage).filter(k=>k.startsWith(SB_CACHE_PREFIX)).forEach(k=>{const o=JSON.parse(localStorage.getItem(k)||"{}");if(o&&o.t){const a=(Date.now()-o.t)/1000;if(a<mn)mn=a;}});return mn===Infinity?null:Math.round(mn);}catch(e){return null;}}
-async function refreshDataNow(){
-  if(!IS_LIVE||!sb){toast("Mode demo — data statis, tidak perlu dimuat ulang.","info");return;}
-  const rb=$("btnRefreshData"); if(rb){rb.disabled=true;rb.textContent="⏳";}
-  toast("Memuat ulang data dari server…","info");
-  sbCacheClear();
-  await syncFromSupabase(true);
-  if(typeof currentPage!=="undefined"&&currentPage) renderPage(currentPage);
-  if(rb){rb.disabled=false;rb.textContent="🔄";}
-  const a=sbCacheAgeSec();
-  toast("✓ Data diperbarui dari server"+(a!=null?" (cache segar "+a+" dtk lalu).":".")+"","success");
-}
 async function syncFromSupabase(forceRefresh=false){
   if (!IS_LIVE || !sb) return;
   let cacheHits=0, fetchMisses=0;
