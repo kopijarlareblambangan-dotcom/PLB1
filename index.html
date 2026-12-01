@@ -271,8 +271,8 @@ td[style*="background:var(--primary-dark)"]{background:var(--primary-dark)!impor
 .stat-icon.purple{background:linear-gradient(135deg,#a78bfa,#6d28d9)}
 .stat-card .val{font-family:var(--f-display);font-size:22px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;letter-spacing:-.02em;line-height:1.2}
 .stat-card .lbl{font-size:12.5px;color:var(--muted)}
-.chart-wrap{background:var(--card);border:1px solid var(--border);border-radius:var(--r-lg);padding:18px;margin-bottom:16px;box-shadow:var(--shadow-1)}
-.chart-wrap canvas{max-width:100%}
+.chart-wrap{background:var(--card);border:1px solid var(--border);border-radius:var(--r-lg);padding:16px;margin:0 auto 16px;box-shadow:var(--shadow-1);aspect-ratio:1/1;width:100%;max-width:460px;box-sizing:border-box;position:relative}
+.chart-wrap canvas{max-width:100%;display:block}
 
 /* ============================ Formulir ============================ */
 .form-group{margin-bottom:16px}
@@ -4616,7 +4616,7 @@ function htmlEvalBBNeracaSaldo(){
 }
 function htmlEvalBBPerBulan(){
   const a=window.evalBBAgg; if(!a||!a.months) return '<p style="color:var(--muted);font-size:13px">Belum ada data.</p>';
-  return '<div style="height:240px"><canvas id="chartEvalBBMonth"></canvas></div>'
+  return '<div class="chart-wrap"><canvas id="chartEvalBBMonth"></canvas></div>'
     + '<div class="table-wrap" style="margin-top:10px"><table class="table-fin" style="font-size:12px"><thead><tr><th>Bulan</th><th class="num">Debet</th><th class="num">Kredit</th><th class="num">Net</th></tr></thead><tbody>'
     + a.months.map(m=>'<tr><td>'+m.bulan+'</td><td class="num">'+fmtIDR(m.debet)+'</td><td class="num">'+fmtIDR(m.kredit)+'</td><td class="num">'+fmtIDR(m.debet-m.kredit)+'</td></tr>').join("")
     + '</tbody></table></div>';
@@ -5333,7 +5333,7 @@ function renderCharts(){
     chartInstances.bShu = new Chart($("chartBerandaSHU"), {
       type:"bar",
       data:{ labels:["Pendapatan","Beban","SHU"], datasets },
-      options:{ responsive:true, plugins:{ legend:{position:"bottom"} }, scales:{ y:{ ticks:{ callback:yFmt } } } }
+      options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{position:"bottom"} }, scales:{ y:{ ticks:{ callback:yFmt } } } }
     });
   }
 
@@ -5349,7 +5349,7 @@ function renderCharts(){
     chartInstances.usaha = new Chart($("chartUsaha"), {
       type:"doughnut",
       data:{ labels, datasets:[{ data:vals, backgroundColor:palette }] },
-      options:{ responsive:true, plugins:{ legend:{position:"right", labels:{boxWidth:12, font:{size:11}}}, tooltip:{callbacks:{label:c=>c.label+": "+fmtIDR(c.raw)}} } }
+      options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{position:"right", labels:{boxWidth:12, font:{size:11}}}, tooltip:{callbacks:{label:c=>c.label+": "+fmtIDR(c.raw)}} } }
     });
     const si=$("usahaSrcInfo"); if(si) si.textContent="Sumber: "+ud.src;
     const ti=$("usahaTotalInfo"); if(ti) ti.innerHTML = ud.items.length ? "Total Pendapatan: <strong>"+fmtIDR(ud.total)+"</strong> &middot; "+ud.items.length+" kategori &middot; 100%" : '<span style="color:var(--muted">'+ud.src+'</span>';
@@ -5374,7 +5374,7 @@ function renderCharts(){
     chartInstances.shu = new Chart($("chartSHU"), {
       type:"bar",
       data:{ labels:["Pendapatan","Beban","SHU Bersih"], datasets:shuSets },
-      options:{ responsive:true, plugins:{legend:{position:"bottom"}}, scales:{y:{ticks:{callback:v=>"Rp "+(Math.abs(v)/1000000).toFixed(0)+"jt"}}} }
+      options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{position:"bottom"}}, scales:{y:{ticks:{callback:v=>"Rp "+(Math.abs(v)/1000000).toFixed(0)+"jt"}}} }
     });
   }
   // Pendapatan pie — V3.59 live (tahun terpilih) atau DEMO
@@ -5391,7 +5391,7 @@ function renderCharts(){
     chartInstances.pend = new Chart($("chartPendapatan"), {
       type:"pie",
       data:{ labels:pdLabels, datasets:[{data:pdData, backgroundColor:["#1e3a8a","#2563eb","#0891b2","#16a34a","#facc15","#f59e0b","#dc2626","#7c3aed"]}] },
-      options:{ responsive:true, plugins:{legend:{position:"right", labels:{boxWidth:10, font:{size:10}}}} }
+      options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{position:"right", labels:{boxWidth:10, font:{size:10}}}} }
     });
   }
   // Pinjaman per kategori — V3.60: live (laporanTahun) atau DEMO 2024
@@ -5402,7 +5402,7 @@ function renderCharts(){
     chartInstances.pj = new Chart($("chartPinjaman"), {
       type:"bar",
       data:{ labels:["Anggota","TAD","Khusus"], datasets:[{label:"Total "+laporanTahun, data:[sum("Anggota"),sum("TAD"),sum("Khusus")], backgroundColor:["#1e3a8a","#facc15","#16a34a"]}] },
-      options:{ responsive:true, plugins:{legend:{display:false}}, scales:{y:{ticks:{callback:v=>"Rp "+(Math.abs(v)/1000000).toFixed(0)+"jt"}}} }
+      options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{y:{ticks:{callback:v=>"Rp "+(Math.abs(v)/1000000).toFixed(0)+"jt"}}} }
     });
   }
   // Tren pinjaman bulanan — V3.60: live (laporanTahun) atau DEMO 2024
@@ -5418,7 +5418,7 @@ function renderCharts(){
         {label:"TAD", data:byKat("TAD"), borderColor:"#facc15", backgroundColor:"rgba(250,204,21,.1)", fill:true},
         {label:"Khusus", data:byKat("Khusus"), borderColor:"#16a34a", backgroundColor:"rgba(22,163,74,.1)", fill:true}
       ]},
-      options:{ responsive:true, plugins:{legend:{position:"bottom"}}, scales:{y:{ticks:{callback:v=>"Rp "+(Math.abs(v)/1000000).toFixed(0)+"jt"}}} }
+      options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{position:"bottom"}}, scales:{y:{ticks:{callback:v=>"Rp "+(Math.abs(v)/1000000).toFixed(0)+"jt"}}} }
     });
   }
   // Evaluasi Tahunan — SHU bersih & Neraca (dari liveLapKeu / seed)
@@ -5429,7 +5429,7 @@ function renderCharts(){
       data:{ labels: er.map(r=>r.tahun), datasets:[
         {label:"SHU Bersih", data: er.map(r=>r.shu_bersih), borderColor:"#1e3a8a", backgroundColor:"rgba(30,58,138,.15)", fill:true, tension:.3}
       ]},
-      options:{ responsive:true, plugins:{legend:{position:"bottom"}}, scales:{y:{ticks:{callback:v=>"Rp "+(v/1000000).toFixed(0)+"jt"}}} }
+      options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{position:"bottom"}}, scales:{y:{ticks:{callback:v=>"Rp "+(v/1000000).toFixed(0)+"jt"}}} }
     });
   }
   if ($("chartEvalNeraca")){
@@ -5441,7 +5441,7 @@ function renderCharts(){
         {label:"Kewajiban", data: er.map(r=>r.kewajiban), backgroundColor:"#f59e0b"},
         {label:"Ekuitas", data: er.map(r=>r.ekuitas), backgroundColor:"#16a34a"}
       ]},
-      options:{ responsive:true, plugins:{legend:{position:"bottom"}}, scales:{y:{ticks:{callback:v=>"Rp "+(v/1000000).toFixed(0)+"jt"}}} }
+      options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{position:"bottom"}}, scales:{y:{ticks:{callback:v=>"Rp "+(v/1000000).toFixed(0)+"jt"}}} }
     });
   }
   // V3.60.3: Grafik historis SHU di Dashboard (semua tahun, dari laporan tahunan)
@@ -5453,7 +5453,7 @@ function renderCharts(){
         {label:"SHU Bersih (Rp)", data: er.map(r=>r.shu_bersih), borderColor:"#16a34a", backgroundColor:"rgba(22,163,74,.15)", fill:true, tension:.3, pointRadius:5, pointBackgroundColor:"#16a34a", pointBorderColor:"#fff"},
         {label:"Total Aktiva (Rp)", data: er.map(r=>r.total_aktiva), borderColor:"#1e3a8a", backgroundColor:"transparent", fill:false, tension:.3, borderDash:[6,4], yAxisID:"y1"}
       ]},
-      options:{ responsive:true, plugins:{legend:{position:"bottom"}, tooltip:{callbacks:{label:c=>"Rp "+(c.parsed.y/1000000).toFixed(1)+" jt"}}}, scales:{
+      options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{position:"bottom"}, tooltip:{callbacks:{label:c=>"Rp "+(c.parsed.y/1000000).toFixed(1)+" jt"}}}, scales:{
         y:{position:"left", ticks:{callback:v=>"Rp "+(Math.abs(v)/1000000).toFixed(0)+"jt"}},
         y1:{position:"right", grid:{drawOnChartArea:false}, ticks:{callback:v=>"Rp "+(Math.abs(v)/1000000).toFixed(0)+"jt"}}
       } }
@@ -7387,8 +7387,8 @@ window.addEventListener("DOMContentLoaded", () => {
 .chartZoomModal.show .chartZoomBox{transform:scale(1)}
 .chartZoomHead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:12px}
 .chartZoomHead h3{margin:0;font-size:clamp(15px,2.2vw,18px);color:#222}
-.chartZoomBody{flex:1;min-height:0;position:relative}
-#chartZoomCanvas{max-height:76vh}
+.chartZoomBody{flex:1;min-height:0;position:relative;height:min(68vh,560px)}
+#chartZoomCanvas{width:100%!important;height:100%!important;display:block;max-height:none}
 .chart-wrap{cursor:zoom-in;position:relative}
 .chart-wrap::after{content:"🔍 klik untuk perbesar";position:absolute;top:4px;right:6px;font-size:10px;color:#666;opacity:0;transition:opacity .2s;pointer-events:none;background:rgba(255,255,255,.85);padding:1px 5px;border-radius:4px;z-index:2}
 .chart-wrap:hover::after{opacity:.8}
@@ -7402,6 +7402,7 @@ window.addEventListener("DOMContentLoaded", () => {
   </div>
 </div>
 <script>
+function cloneOpts(o){if(o===null||typeof o!=="object")return o;if(Array.isArray(o))return o.map(cloneOpts);var r={};for(var k in o){var v=o[k];r[k]=(typeof v==="function")?v:cloneOpts(v);}return r;}
 function openChartZoom(srcId){
   if(typeof Chart==="undefined")return;
   var src=document.getElementById(srcId);if(!src)return;
@@ -7412,7 +7413,11 @@ function openChartZoom(srcId){
   var card=src.closest(".card");var h3=card&&card.querySelector("h3");
   var tt=document.getElementById("chartZoomTitle");if(tt)tt.textContent=h3?h3.innerText:"Grafik";
   try{
-    var cfg={type:(inst.config&&inst.config.type)||"bar",data:JSON.parse(JSON.stringify(inst.data)),options:{responsive:true,maintainAspectRatio:false,animation:{duration:450},plugins:{legend:{position:"top",labels:{font:{size:13}}},tooltip:{enabled:true}}}};
+    var cfg={type:(inst.config&&inst.config.type)||"bar",data:JSON.parse(JSON.stringify(inst.data)),options:cloneOpts(inst.options||{})};
+    cfg.options.responsive=true;cfg.options.maintainAspectRatio=false;cfg.options.animation={duration:450};
+    if(!cfg.options.plugins)cfg.options.plugins={};
+    if(!cfg.options.plugins.legend)cfg.options.plugins.legend={position:"top",labels:{font:{size:13}}};
+    if(!cfg.options.plugins.tooltip)cfg.options.plugins.tooltip={enabled:true};
     window._chartZoomInst=new Chart(zc,cfg);
   }catch(e){toast("Grafik tidak bisa diperbesar.","info");return;}
   m.classList.add("show");
