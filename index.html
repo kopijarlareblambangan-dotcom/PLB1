@@ -848,47 +848,6 @@ html[data-dark] #cmdk input{background:#162036;border-color:#3a4f78;color:#f1f5f
 .ai-spinner{display:inline-block;width:14px;height:14px;border:2px solid var(--muted);border-top-color:var(--primary);border-radius:50%;animation:ai-spin 1s linear infinite;vertical-align:middle}
 @keyframes ai-spin{to{transform:rotate(360deg)}}
 </style>
-<div class="modal-overlay" id="aiSettingsModal">
-  <div class="modal" style="max-width:520px">
-    <div class="modal-header"><h3>🤖 Pengaturan AI Gemini</h3><button class="modal-close" onclick="closeAiSettings()">&times;</button></div>
-    <div class="modal-body">
-      <p style="font-size:13px;color:var(--muted);margin-bottom:12px">Evaluasi AI laporan keuangan memakai Google Gemini. <strong>Admin</strong> mengatur key &amp; model bersama (shared) untuk semua anggota; anggota lain langsung memakainya. Tanpa key shared (mode demo/offline), tiap pengguna dapat mengisi key lokal di browser sendiri.</p>
-      <div id="aiSharedBanner" style="display:none;margin-bottom:12px;padding:10px 12px;background:#ecfdf5;border:1px solid #6ee7b7;border-radius:8px;font-size:13px;color:#065f46">✅ <b>API key dikelola Admin.</b> Anda dapat langsung memakai <b>🤖 Evaluasi AI</b> di Beranda/Laporan tanpa perlu set key sendiri.</div>
-      <div class="form-group">
-        <label>Model Gemini</label>
-        <select id="aiModel" onchange="document.getElementById('aiModelLabel').textContent=this.options[this.selectedIndex].text">
-          <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (default — cepat &amp; murah)</option>
-          <option value="gemini-3.6-flash">Gemini 3.6 Flash (seimbang)</option>
-          <option value="gemini-3.8-flash">Gemini 3.8 Flash (capabel)</option>
-          <option value="gemini-3.1-pro-preview">Gemini 3.1 Pro Preview (Pro reasoning)</option>
-          <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (frontier, terbaru)</option>
-          <option value="gemini-4-neon">Gemini 4 Neon (frontier + cepat)</option>
-          <option value="gemini-4-carbon">Gemini 4 Carbon (reasoning terkuat)</option>
-          <option value="gemini-4-argon">Gemini 4 Argon (reasoning efisien)</option>
-          <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash-Lite (lama — masih tersedia)</option>
-          <option value="gemini-2.5-flash">Gemini 2.5 Flash (deprecated — dialihkan otomatis)</option>
-        </select>
-        <small id="aiModelLabel" style="color:var(--muted);display:block;margin-top:4px"></small>
-      </div>
-      <div class="form-group">
-        <label>API Key Gemini</label>
-        <div style="display:flex;gap:6px">
-          <input type="password" id="aiKey" placeholder="AIza…" style="flex:1">
-          <button class="btn btn-ghost btn-sm" onclick="(function(b){const k=document.getElementById('aiKey');k.type=k.type==='password'?'text':'password';b.textContent=k.type==='text'?'🙈':'👁';})(this)">👁</button>
-        </div>
-        <small style="color:var(--muted);display:block;margin-top:4px">Dapatkan gratis di <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio → API Key</a>.</small>
-      </div>
-      <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
-        <button class="btn btn-primary" id="aiSaveBtn" onclick="saveAiSettings()">💾 Simpan</button>
-        <button class="btn btn-ghost" id="aiTestBtn" onclick="testGemini()">Test Koneksi</button>
-        <button class="btn btn-ghost" onclick="closeAiSettings()">Tutup</button>
-      </div>
-      <div style="margin-top:14px;padding:12px;background:var(--light);border-radius:8px;font-size:12px;color:var(--muted);line-height:1.6">
-        <b>Cara pakai:</b> 1) Buat API key gratis di Google AI Studio. 2) Pilih model (default <b>3.5 Flash-Lite</b> — cepat &amp; murah). 3) Simpan. 4) Buka menu <b>Beranda</b> atau <b>Laporan</b>, klik tombol <b>🤖 Evaluasi AI Gemini</b>. Kuota gratis Generative Language API sudah cukup untuk evaluasi berkala.
-      </div>
-    </div>
-  </div>
-</div>
 <!-- Anggota Modal (Admin/Bendahara CRUD) -->
 <div class="modal-overlay" id="anggotaModal">
   <div class="modal" style="max-width:560px">
@@ -1595,7 +1554,6 @@ function renderDashboardEvaluasi(){
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
           <button class="btn btn-primary btn-sm" onclick="gotoLaporanEvaluasi()">Lihat Detail Lengkap →</button>
           <button class="btn btn-blue btn-sm" onclick="evaluasiGeminiLapKeu('dashAiOut', this)">🤖 Evaluasi AI Gemini</button>
-          <button class="btn btn-ghost btn-sm" onclick="openAiSettings()">⚙️ Pengaturan AI</button>
         </div>
         <div id="dashAiOut" style="margin-top:12px;display:none"></div>
       </div>`;
@@ -1989,7 +1947,7 @@ function pageLaporan(){
               <td>${tgl}</td><td>${escapeHtml(b.no_bukti||'')}</td><td>${escapeHtml(b.uraian||'')}</td><td><code>${escapeHtml(b.kp||'')}</code></td><td>${escapeHtml(b.akun||'')}</td>
               <td class="num">${b.debet?fmtIDR(b.debet):''}</td><td class="num">${b.kredit?fmtIDR(b.kredit):''}</td><td>${badgeAnomaliBB(evalBBAnomData[i])}</td></tr>`; }).join("")}
             <tr style="font-weight:700;background:var(--primary);color:#fff"><td colspan="5">TOTAL</td><td class="num">${fmtIDR(bbRows.reduce((s,b)=>s+(b.debet||0),0))}</td><td class="num">${fmtIDR(bbRows.reduce((s,b)=>s+(b.kredit||0),0))}</td><td></td></tr>
-            </tbody></table></div><div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn btn-primary btn-sm" onclick="evaluasiGeminiAnomaliBB('bbTabAiOut', this)">🤖 Analisis Anomali AI</button> <button class="btn btn-ghost btn-sm" onclick="openAiSettings()">⚙️ AI</button><span style="font-size:11px;color:var(--muted)">Evaluasi otomatis tiap baris + analisis AI</span></div><div id="bbTabAiOut" style="margin-top:10px;display:none"></div>` : `<p style="text-align:center;color:var(--muted);padding:24px">Belum ada transaksi Buku Besar untuk periode ${periodeLabel}. Input transaksi di menu <strong>Input Laporan → Input Buku Besar</strong>.</p>`}`; };
+            </tbody></table></div><div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn btn-primary btn-sm" onclick="evaluasiGeminiAnomaliBB('bbTabAiOut', this)">🤖 Analisis Anomali AI</button><span style="font-size:11px;color:var(--muted)">Evaluasi otomatis tiap baris + analisis AI</span></div><div id="bbTabAiOut" style="margin-top:10px;display:none"></div>` : `<p style="text-align:center;color:var(--muted);padding:24px">Belum ada transaksi Buku Besar untuk periode ${periodeLabel}. Input transaksi di menu <strong>Input Laporan → Input Buku Besar</strong>.</p>`}`; };
   return `
   <section class="page active">
     <div class="container">
@@ -3420,7 +3378,7 @@ function renderRiwayatBukuBesar(){
   const anom=setEvalBBAnomContext(rows);
   return filter+'<div class="table-wrap"><table style="font-size:12px"><thead><tr>'+(isAdmin?'<th style="width:26px;text-align:center"><input type="checkbox" title="Pilih semua" onclick="bbToggleAll(this)"></th>':'')+'<th>Tgl</th><th>NB</th><th>Uraian</th><th>Akun</th><th class="num">D</th><th class="num">K</th><th>Evaluasi AI</th><th></th></tr></thead><tbody>'+
     rows.map((b,i)=>'<tr>'+(isAdmin?'<td style="text-align:center"><input type="checkbox" name="bbRow" value="'+b.id+'"></td>':'')+'<td>'+fmtTgl(b.tanggal)+'</td><td>'+escapeHtml(b.no_bukti||'')+'</td><td>'+escapeHtml(b.uraian||'')+'</td><td>'+escapeHtml(b.akun||b.kp||'')+'</td><td class="num">'+fmtIDR(Number(b.debet)||0)+'</td><td class="num">'+fmtIDR(Number(b.kredit)||0)+'</td><td>'+badgeAnomaliBB(anom[i])+'</td><td>'+(b.id?'<button class="btn btn-del btn-sm" title="Hapus" onclick="hapusBukuBesar('+b.id+')">🗑</button>':'')+'</td></tr>').join('')+
-    '</tbody></table></div><div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn btn-primary btn-sm" onclick="evaluasiGeminiAnomaliBB(\'bbRiwayatAiOut\', this)">🤖 Analisis Anomali AI</button> <button class="btn btn-ghost btn-sm" onclick="openAiSettings()">⚙️ AI</button><span style="font-size:11px;color:var(--muted)">Evaluasi otomatis tiap baris</span></div><div id="bbRiwayatAiOut" style="margin-top:10px;display:none"></div>'+(isAdmin?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center"><button class="btn btn-del btn-sm" onclick="hapusBBTerpilih()">🗑 Hapus Terpilih</button><button class="btn btn-danger btn-sm" onclick="hapusSemuaBB()">⚠ Hapus SEMUA Transaksi Buku Besar</button><span style="font-size:12px;color:var(--muted)">Admin: hapus langsung permanen (bypass antrian persetujuan).</span></div>':'');
+    '</tbody></table></div><div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn btn-primary btn-sm" onclick="evaluasiGeminiAnomaliBB(\'bbRiwayatAiOut\', this)">🤖 Analisis Anomali AI</button><span style="font-size:11px;color:var(--muted)">Evaluasi otomatis tiap baris</span></div><div id="bbRiwayatAiOut" style="margin-top:10px;display:none"></div>'+(isAdmin?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center"><button class="btn btn-del btn-sm" onclick="hapusBBTerpilih()">🗑 Hapus Terpilih</button><button class="btn btn-danger btn-sm" onclick="hapusSemuaBB()">⚠ Hapus SEMUA Transaksi Buku Besar</button><span style="font-size:12px;color:var(--muted)">Admin: hapus langsung permanen (bypass antrian persetujuan).</span></div>':'');
 }
 
 function renderRiwayatPinjaman(){
@@ -4692,7 +4650,6 @@ function pageEvaluasiBB(){
         <p style="font-size:13px;color:var(--muted);margin-bottom:10px">Analisis komprehensif Buku Besar oleh AI: keseimbangan debit-kredit, anomali/salah posting, konsentrasi akun, tren bulanan, kesehatan &amp; rekomendasi konkret.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn btn-primary btn-sm" onclick="evaluasiGeminiBukuBesar('evalBBAiOut', this)">🤖 Analisis AI Buku Besar</button>
-          <button class="btn btn-ghost btn-sm" onclick="openAiSettings()">⚙️ Pengaturan AI</button>
         </div>
         <div id="evalBBAiOut" style="margin-top:12px;display:none"></div>
       </div>
@@ -6817,7 +6774,6 @@ function renderLapKeuList(){
     <p style="font-size:13px;color:var(--muted);margin-bottom:10px">Analisis seluruh laporan keuangan tahunan oleh Gemini.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn btn-primary" onclick="evaluasiGeminiLapKeu('lapkeuAiOut', this)">🤖 Evaluasi AI Gemini</button>
-      <button class="btn btn-ghost btn-sm" onclick="openAiSettings()">⚙️ Pengaturan AI</button>
     </div>
     <div id="lapkeuAiOut" style="margin-top:12px;display:none"></div>
   </div>`;
@@ -6989,7 +6945,7 @@ function geminiModel(){ const m=SHARED_GEMINI_MODEL || localStorage.getItem("kp_
 function geminiModelLabel(){ const m=GEMINI_MODELS.find(x=>x.id===geminiModel()); return m?m.label:geminiModel(); }
 async function callGemini(prompt){
   const key=geminiKey();
-  if(!key){ const e=new Error("API key Gemini belum diisi. Buka Pengaturan AI."); e.code="NO_KEY"; throw e; }
+  if(!key){ const e=new Error("API key Gemini belum diatur. Admin dapat mengaturnya di menu Admin → Pengaturan AI Gemini."); e.code="NO_KEY"; throw e; }
   const model=geminiModel();
   const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(key);
   const res=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:0.4,topP:0.9,maxOutputTokens:4096},safetySettings:[{category:"HARM_CATEGORY_HARASSMENT",threshold:"BLOCK_NONE"},{category:"HARM_CATEGORY_HATE_SPEECH",threshold:"BLOCK_NONE"},{category:"HARM_CATEGORY_SEXUALLY_EXPLICIT",threshold:"BLOCK_NONE"},{category:"HARM_CATEGORY_DANGEROUS_CONTENT",threshold:"BLOCK_NONE"}]})});
@@ -7028,7 +6984,7 @@ function renderMd(s){
   return out.join("\n");
 }
 async function runGeminiEval(btn, targetId, promptBuilder){
-  if(!geminiKey()){ toast("Set API Key Gemini dulu di Pengaturan AI.","error",5000); openAiSettings(); return; }
+  if(!geminiKey()){ if(currentUser&&currentUser.role==="admin"){ toast("Set API Key Gemini di menu Admin → Pengaturan AI Gemini.","error",6000); nav("admin"); }else{ toast("API Key Gemini belum diatur. Hubungi Admin untuk mengaktifkan Evaluasi AI.","error",6000); } return; }
   const out=$(targetId); if(!out) return;
   const orig=btn?btn.innerHTML:"";
   if(btn){ btn.disabled=true; btn.innerHTML='⏳ Menganalisis… <span class="ai-spinner"></span>'; }
@@ -7040,7 +6996,7 @@ async function runGeminiEval(btn, targetId, promptBuilder){
     out.scrollIntoView({behavior:"smooth",block:"nearest"});
   }catch(e){
     const msg=String(e.message||e);
-    out.innerHTML='<div style="padding:14px;color:var(--danger);font-size:13px">⚠️ Gagal: '+escapeHtml(msg)+(msg.includes("API key")||msg.includes("model")?' <button class="btn btn-ghost btn-sm" onclick="openAiSettings()">Buka Pengaturan AI</button>':'')+'</div>';
+    out.innerHTML='<div style="padding:14px;color:var(--danger);font-size:13px">⚠️ Gagal: '+escapeHtml(msg)+(msg.includes("API key")||msg.includes("model")?(currentUser&&currentUser.role==="admin"?' <button class="btn btn-ghost btn-sm" onclick="nav(\'admin\')">Buka Pengaturan AI</button>':' <span style="font-size:12px">(hubungi Admin)</span>'):'')+'</div>';
   }finally{ if(btn){ btn.disabled=false; btn.innerHTML=orig; } }
 }
 function promptLapKeu(){
@@ -7067,59 +7023,6 @@ function promptNeraca(){
   return "Anda adalah analis keuangan koperasi senior di Indonesia. Analisis Neraca KOPERASI PIJAR LARE BLAMBANGAN per "+laporanTahun+":\n\n- Total Aktiva: Rp"+akt+"\n- Total Kewajiban: Rp"+kew+"\n- Total Ekuitas (Modal Sendiri): Rp"+ek+"\n- DER (Debt-to-Equity): "+(der==null?"-":der.toFixed(2))+"\n\nBerikan analisis Bahasa Indonesia, Markdown:\n## 1. Ringkasan Struktur Kekayaan\n## 2. Analisis Likuiditas & Solvabilitas\n## 3. Kesehatan Modal Sendiri\n## 4. Risiko\n## 5. Rekomendasi Konkret (3-5 poin)\n\nGunakan angka spesifik. Jangan mengarang.";
 }
 function evaluasiGeminiNeraca(targetId, btn){ return runGeminiEval(btn, targetId, promptNeraca); }
-function openAiSettings(){
-  const m=$("aiSettingsModal"); if(!m) return;
-  const isAdmin = currentUser && currentUser.role==="admin";
-  const shared = !!SHARED_GEMINI_KEY;
-  const sel=$("aiModel"); if(sel) sel.value=geminiModel();
-  const lbl=$("aiModelLabel"); if(lbl) lbl.textContent=sel?sel.options[sel.selectedIndex].text:geminiModelLabel();
-  const k=$("aiKey");
-  if(k){
-    k.value="";
-    if(!isAdmin && shared){ k.placeholder="Dikelola Admin — tidak perlu diisi"; k.readOnly=true; }
-    else { k.placeholder="AIza… (kosongkan utk pertahankan key lama)"; k.readOnly=false; }
-  }
-  const banner=$("aiSharedBanner"); if(banner) banner.style.display = (!isAdmin && shared) ? "" : "none";
-  const sb=$("aiSaveBtn"); if(sb) sb.textContent = isAdmin ? "💾 Simpan (Shared)" : "💾 Simpan (Lokal)";
-  m.classList.add("show");
-}
-function closeAiSettings(){ const m=$("aiSettingsModal"); if(m) m.classList.remove("show"); }
-async function saveAiSettings(){
-  const kIn=($("aiKey")||{}).value||""; const m=($("aiModel")||{}).value||"gemini-3.5-flash-lite";
-  if(!GEMINI_MODELS.some(x=>x.id===m)){ toast("Model tidak valid.","error"); return; }
-  let kVal=kIn.trim(); if(!kVal){ kVal=geminiKey(); }
-  if(!kVal){ toast("Isi API key Gemini dulu.","error"); return; }
-  if(IS_LIVE && sb && currentUser && currentUser.role==="admin"){
-    try{
-      for(const [key,val] of [["gemini_api_key",kVal],["gemini_model",m]]){
-        const { error } = await sb.from("settings").upsert({ key, value: val }, { onConflict: "key" });
-        if(error) throw error;
-      }
-      SHARED_GEMINI_KEY=kVal; SHARED_GEMINI_MODEL=m;
-      toast("✅ Pengaturan AI Gemini disimpan — dipakai bersama semua anggota.","success"); closeAiSettings();
-    }catch(err){ toast("Gagal simpan: "+(err.message||err),"error"); }
-  } else {
-    localStorage.setItem("kp_gemini_key", kVal); localStorage.setItem("kp_gemini_model", m);
-    if(currentUser && currentUser.role==="admin"){ SHARED_GEMINI_KEY=kVal; SHARED_GEMINI_MODEL=m; }
-    toast("Pengaturan AI Gemini disimpan (lokal browser ini).","success"); closeAiSettings();
-  }
-}
-async function testGemini(){
-  let k=($("aiKey")||{}).value||""; const m=($("aiModel")||{}).value||"gemini-3.5-flash-lite";
-  k=k.trim(); if(!k){ k=geminiKey(); }
-  if(!k){ toast("Isi API key dulu.","error"); return; }
-  const btn=$("aiTestBtn"); if(btn){ btn.disabled=true; btn.textContent="Menguji…"; }
-  try{
-    const url="https://generativelanguage.googleapis.com/v1beta/models/"+m+":generateContent?key="+encodeURIComponent(k.trim());
-    const res=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:"Balas hanya: OK"}]}]})});
-    if(!res.ok){ const j=await res.json().catch(()=>({})); throw new Error((j&&j.error&&j.error.message)||("HTTP "+res.status)); }
-    const j=await res.json(); const t=(j?.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("");
-    toast("✅ Koneksi OK — model "+m+" merespons: "+(t||"(kosong)").slice(0,24),"success",6000);
-  }catch(e){
-    const msg=String(e.message||e);
-    toast("❌ Gagal: "+(/API key not valid|API_KEY_INVALID/i.test(msg)?"API key tidak valid":msg.slice(0,90)),"error",7000);
-  }finally{ if(btn){ btn.disabled=false; btn.textContent="Test Koneksi"; } }
-}
 function renderEvaluasi(){
   const rows = lapKeuRows().slice().sort((a,b)=>a.tahun-b.tahun);
   if (!rows.length) return "<p>Belum ada laporan keuangan tahunan.</p>";
@@ -7164,7 +7067,6 @@ function renderEvaluasi(){
     <p style="font-size:13px;color:var(--muted);margin-bottom:10px">Analisis mendalam seluruh laporan keuangan tahunan oleh Google Gemini.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn btn-primary" onclick="evaluasiGeminiLapKeu('evalAiOut', this)">🤖 Evaluasi AI Gemini</button>
-      <button class="btn btn-ghost btn-sm" onclick="openAiSettings()">⚙️ Pengaturan AI</button>
     </div>
     <div id="evalAiOut" style="margin-top:12px;display:none"></div>
   </div>`;
