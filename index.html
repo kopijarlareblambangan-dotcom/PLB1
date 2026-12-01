@@ -1896,6 +1896,26 @@ function pageAnggota(){
   else rows = [];
   const totalPokok = rows.reduce((s,a)=>s+(a.simpanan_pokok||0),0);
   const totalWajib = rows.reduce((s,a)=>s+(a.simpanan_wajib||0),0);
+  window._aggDaftar = function(){ return `        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Foto</th><th>Nama</th><th>ID</th><th>Jabatan</th>${anggotaDetail?'<th>Unit</th><th>Alamat</th><th>No. HP</th><th class="num">Sim. Pokok</th><th class="num">Sim. Wajib</th><th>Status</th>':''}${canManage?'<th>Aksi</th>':''}</tr></thead>
+            <tbody>
+              ${rows.length ? rows.map(a => {
+                const aktif = (a.status||'Aktif') !== 'Nonaktif';
+                return `<tr>
+                  <td>${a.foto?`<img src="${escapeHtml(a.foto)}" style="width:36px;height:36px;border-radius:6px;object-fit:cover">`:`<div style="width:36px;height:36px;border-radius:6px;background:var(--light);display:flex;align-items:center;justify-content:center;font-size:16px;color:var(--muted)">👤</div>`}</td>
+                  <td>${escapeHtml(a.nama)}</td><td>${escapeHtml(a.id)}</td><td>${escapeHtml(a.jabatan||'')}</td>
+                  ${anggotaDetail?`<td>${escapeHtml(a.unit||'')}</td><td style="font-size:12px">${escapeHtml(a.alamat||'-')}</td><td>${escapeHtml(showHP(a.no_hp))}</td><td class="num">${fmtIDR(a.simpanan_pokok||0)}</td><td class="num">${fmtIDR(a.simpanan_wajib||0)}</td><td><span class="badge ${aktif?'badge-anggota':'badge-pengawas'}">${escapeHtml(a.status||'Aktif')}</span></td>`:''}
+                  ${canManage?`<td style="white-space:nowrap">
+                    <button class="btn btn-blue btn-sm" onclick="editAnggota('${a.id}')">Edit</button>
+                    <button class="btn btn-ghost btn-sm" onclick="toggleStatusAnggota('${a.id}')">${aktif?'Nonaktifkan':'Aktifkan'}</button>
+                    <button class="btn btn-danger btn-sm" onclick="deleteAnggota('${a.id}')">Hapus</button>
+                  </td>`:''}
+                </tr>`;
+              }).join("") : `<tr><td colspan="${4+(anggotaDetail?6:0)+(canManage?1:0)}" style="text-align:center;padding:24px;color:var(--muted)">Belum ada data anggota. ${canManage?'Klik "+ Tambah Anggota" untuk menambah.':''}</td></tr>`}
+            </tbody>
+          </table>
+        </div>`; };
   return `
   <section class="page active">
     <div class="container">
@@ -1915,26 +1935,8 @@ function pageAnggota(){
         </div>
         ${canManage ? `<div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-success btn-sm" onclick="addAnggota()">+ Tambah Anggota</button>${isAdmin()?piiToggleBtn('No. HP'):''}</div>` : ""}
         <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn btn-ghost btn-sm" onclick="anggotaDetail=!anggotaDetail;renderPage('anggota')">${anggotaDetail?'📑 Sembunyikan Detail':'📋 Tampilkan Detail'}</button><span style="font-size:12px;color:var(--muted)">${anggotaDetail?'Semua kolom':'Foto · Nama · ID · Jabatan'}</span></div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Foto</th><th>Nama</th><th>ID</th><th>Jabatan</th>${anggotaDetail?'<th>Unit</th><th>Alamat</th><th>No. HP</th><th class="num">Sim. Pokok</th><th class="num">Sim. Wajib</th><th>Status</th>':''}${canManage?'<th>Aksi</th>':''}</tr></thead>
-            <tbody>
-              ${rows.length ? rows.map(a => {
-                const aktif = (a.status||'Aktif') !== 'Nonaktif';
-                return `<tr>
-                  <td>${a.foto?`<img src="${escapeHtml(a.foto)}" style="width:36px;height:36px;border-radius:6px;object-fit:cover">`:`<div style="width:36px;height:36px;border-radius:6px;background:var(--light);display:flex;align-items:center;justify-content:center;font-size:16px;color:var(--muted)">👤</div>`}</td>
-                  <td>${escapeHtml(a.nama)}</td><td>${escapeHtml(a.id)}</td><td>${escapeHtml(a.jabatan||'')}</td>
-                  ${anggotaDetail?`<td>${escapeHtml(a.unit||'')}</td><td style="font-size:12px">${escapeHtml(a.alamat||'-')}</td><td>${escapeHtml(showHP(a.no_hp))}</td><td class="num">${fmtIDR(a.simpanan_pokok||0)}</td><td class="num">${fmtIDR(a.simpanan_wajib||0)}</td><td><span class="badge ${aktif?'badge-anggota':'badge-pengawas'}">${escapeHtml(a.status||'Aktif')}</span></td>`:''}
-                  ${canManage?`<td style="white-space:nowrap">
-                    <button class="btn btn-blue btn-sm" onclick="editAnggota('${a.id}')">Edit</button>
-                    <button class="btn btn-ghost btn-sm" onclick="toggleStatusAnggota('${a.id}')">${aktif?'Nonaktifkan':'Aktifkan'}</button>
-                    <button class="btn btn-danger btn-sm" onclick="deleteAnggota('${a.id}')">Hapus</button>
-                  </td>`:''}
-                </tr>`;
-              }).join("") : `<tr><td colspan="${4+(anggotaDetail?6:0)+(canManage?1:0)}" style="text-align:center;padding:24px;color:var(--muted)">Belum ada data anggota. ${canManage?'Klik "+ Tambah Anggota" untuk menambah.':''}</td></tr>`}
-            </tbody>
-          </table>
-        </div>
+        <button class="btn btn-primary btn-sm" id="btnAgg" onclick="lazyShow('btnAgg','boxAgg',window._aggDaftar)">📊 Tampilkan Daftar Anggota</button>
+        <div id="boxAgg" style="margin-top:10px"></div>
       `}
     </div>
   </section>`;
@@ -1963,6 +1965,21 @@ function pageLaporan(){
     return true;
   }).sort((a,b)=> new Date(a.tanggal)-new Date(b.tanggal));
   const periodeLabel = (laporanBulan ? laporanBulan + " " : "Januari–Desember ") + laporanTahun;
+  window._lapPinj = function(){ return `          <div class="table-wrap">
+            <table class="table-fin">
+              <thead><tr><th>Bulan</th><th>Kategori</th><th class="num">${laporanTahun-1}</th><th class="num">${laporanTahun}</th><th class="num">Selisih</th></tr></thead>
+              <tbody>
+                ${BULAN_ID.slice(0,6).map(b => ["Anggota","TAD","Khusus"].map(k => {
+                  const vP = pjPrev.find(p=>p.bulan===b&&p.kategori===k)?.nilai || 0;
+                  const vC = pjCur.find(p=>p.bulan===b&&p.kategori===k)?.nilai || 0;
+                  if (!vP && !vC) return "";
+                  const diff = vC - vP;
+                  return `<tr><td>${b}</td><td>${k}</td><td class="num">${fmtIDR(vP)}</td><td class="num">${fmtIDR(vC)}</td><td class="num ${diff>=0?'text-success':'text-danger'}">${diff>=0?'+':''}${fmtIDR(diff)}</td></tr>`;
+                }).join("")).join("")}
+                <tr style="font-weight:700;background:var(--primary);color:#fff"><td colspan="2">GRAND TOTAL</td><td class="num">${fmtIDR(pjPrev.reduce((s,p)=>s+p.nilai,0))}</td><td class="num">${fmtIDR(pjCur.reduce((s,p)=>s+p.nilai,0))}</td><td class="num">${fmtIDR(pjCur.reduce((s,p)=>s+p.nilai,0)-pjPrev.reduce((s,p)=>s+p.nilai,0))}</td></tr>
+              </tbody>
+            </table>
+          </div>`; };
   return `
   <section class="page active">
     <div class="container">
@@ -2063,21 +2080,8 @@ function pageLaporan(){
               <button class="btn btn-ghost btn-sm" onclick="cetakExcel('pinjaman')">📊 Excel</button>
             </div>
           </div>
-          <div class="table-wrap">
-            <table class="table-fin">
-              <thead><tr><th>Bulan</th><th>Kategori</th><th class="num">${laporanTahun-1}</th><th class="num">${laporanTahun}</th><th class="num">Selisih</th></tr></thead>
-              <tbody>
-                ${BULAN_ID.slice(0,6).map(b => ["Anggota","TAD","Khusus"].map(k => {
-                  const vP = pjPrev.find(p=>p.bulan===b&&p.kategori===k)?.nilai || 0;
-                  const vC = pjCur.find(p=>p.bulan===b&&p.kategori===k)?.nilai || 0;
-                  if (!vP && !vC) return "";
-                  const diff = vC - vP;
-                  return `<tr><td>${b}</td><td>${k}</td><td class="num">${fmtIDR(vP)}</td><td class="num">${fmtIDR(vC)}</td><td class="num ${diff>=0?'text-success':'text-danger'}">${diff>=0?'+':''}${fmtIDR(diff)}</td></tr>`;
-                }).join("")).join("")}
-                <tr style="font-weight:700;background:var(--primary);color:#fff"><td colspan="2">GRAND TOTAL</td><td class="num">${fmtIDR(pjPrev.reduce((s,p)=>s+p.nilai,0))}</td><td class="num">${fmtIDR(pjCur.reduce((s,p)=>s+p.nilai,0))}</td><td class="num">${fmtIDR(pjCur.reduce((s,p)=>s+p.nilai,0)-pjPrev.reduce((s,p)=>s+p.nilai,0))}</td></tr>
-              </tbody>
-            </table>
-          </div>
+          <button class="btn btn-primary btn-sm" id="btnLapPinj" onclick="lazyShow('btnLapPinj','boxLapPinj',window._lapPinj)">📊 Tampilkan Tabel Pinjaman</button>
+          <div id="boxLapPinj" style="margin-top:10px"></div>
         </div>
       </div>
 
@@ -2161,7 +2165,7 @@ function pageInput(){
         </div>
         <div class="card" style="margin-top:14px">
           <h3>Riwayat Transaksi Buku Besar</h3>
-          <div id="riwayatBBWrap">${renderRiwayatBukuBesar()}</div>
+          <div id="riwayatBBWrap"><button class="btn btn-primary btn-sm" id="btnRiwBB" onclick="lazyShow('btnRiwBB','boxbtnRiwBB',renderRiwayatBukuBesar)">📊 Tampilkan Riwayat Buku Besar</button><div id="boxbtnRiwBB" style="margin-top:10px"></div></div>
         </div>
       </div>
 
@@ -2173,12 +2177,12 @@ function pageInput(){
         <div class="card" style="margin-bottom:14px;border-left:4px solid var(--warning)">
           <h3>📋 Antrian Pengajuan Pinjaman (perlu approve Bendahara/Admin)</h3>
           <p style="font-size:13px;color:var(--muted);margin-bottom:12px">Pengajuan dari anggota via <strong>Blanko Pinjaman</strong>. Pilih <strong>bulan pencairan</strong> lalu <strong>Setujui</strong> agar otomatis masuk data Pinjaman sesuai bulan terpilih, atau <strong>Tolak</strong> (dengan catatan).</p>
-          ${renderAntrianPengajuan()}
+          <button class="btn btn-primary btn-sm" id="btnAntrPeng" onclick="lazyShow('btnAntrPeng','boxbtnAntrPeng',renderAntrianPengajuan)">📊 Tampilkan Antrian Pengajuan</button><div id="boxbtnAntrPeng" style="margin-top:10px"></div>
         </div>
         <div class="card" style="margin-bottom:14px;border-left:4px solid var(--danger)">
           <h3>🗑 Antrian Penghapusan Keuangan (Manager &rarr; Bendahara)</h3>
           <p style="font-size:13px;color:var(--muted);margin-bottom:12px">Setiap pengajuan hapus data keuangan (pengajuan/buku besar/pinjaman/pelunasan/setoran) butuh persetujuan <b>Manager dahulu</b>, lalu <b>Bendahara</b>, baru dihapus permanen + jurnal terkait dibersihkan.</p>
-          ${renderAntrianPenghapusan()}
+          <button class="btn btn-primary btn-sm" id="btnAntrHap" onclick="lazyShow('btnAntrHap','boxbtnAntrHap',renderAntrianPenghapusan)">📊 Tampilkan Antrian Penghapusan</button><div id="boxbtnAntrHap" style="margin-top:10px"></div>
         </div>
         <div class="card">
           <h3>Form Input Pinjaman Anggota</h3>
@@ -2194,7 +2198,7 @@ function pageInput(){
         </div>
         <div class="card" style="margin-top:14px">
           <h3>Riwayat Pinjaman</h3>
-          ${renderRiwayatPinjaman()}
+          <button class="btn btn-primary btn-sm" id="btnRiwPin" onclick="lazyShow('btnRiwPin','boxbtnRiwPin',renderRiwayatPinjaman)">📊 Tampilkan Riwayat Pinjaman</button><div id="boxbtnRiwPin" style="margin-top:10px"></div>
         </div>
       </div>
 
@@ -2218,7 +2222,7 @@ function pageInput(){
         <div class="card" style="margin-top:14px;border-left:4px solid var(--warning)">
           <h3>⏳ Antrian Pelunasan (Manager &rarr; Bendahara)</h3>
           <p style="font-size:13px;color:var(--muted);margin-bottom:12px">Pelunasan tersimpan sebagai <b>menunggu persetujuan</b>. <b>Manager approve dahulu</b>, lalu <b>Bendahara konfirmasi</b> — jurnal Buku Besar & perhitungan Sisa Angsuran baru aktif setelah dikonfirmasi.</p>
-          ${renderAntrianPelunasan()}
+          <button class="btn btn-primary btn-sm" id="btnAntrPel" onclick="lazyShow('btnAntrPel','boxbtnAntrPel',renderAntrianPelunasan)">📊 Tampilkan Antrian Pelunasan</button><div id="boxbtnAntrPel" style="margin-top:10px"></div>
         </div>
         <div class="card" style="margin-top:14px">
           <h3>📥 Upload Excel Pelunasan (Massal)</h3>
@@ -4454,13 +4458,7 @@ async function hapusBukuBesarTahun(tahun){
 function pageKegiatan(){
   const all = kegiatanRows();
   const canInput = currentUser && ["bendahara","manager","admin","sekretaris"].includes(currentUser.role);
-  return `
-  <section class="page active">
-    <div class="container">
-      <h2 class="section-title">Kegiatan &amp; Pengumuman Koperasi</h2>
-      ${canInput ? `<button class="btn btn-primary btn-sm" style="margin-bottom:16px" onclick="nav('input')">+ Input Kegiatan Baru</button>` : ""}
-      <div class="card">
-        ${all.map(k => {
+  window._kegDaftar = function(){ return `        ${all.map(k => {
           const dt = fmtDateID(k.tanggal);
           const fotos = [k.foto1,k.foto2,k.foto3].filter(Boolean);
           return `<div class="activity-item">
@@ -4473,7 +4471,15 @@ function pageKegiatan(){
               ${k.id && canInput ? `<div style="margin-top:6px"><button class="btn btn-primary btn-sm" onclick="editKegiatan(${k.id})">✏ Edit</button> <button class="btn btn-del btn-sm" onclick="deleteKegiatan(${k.id})">🗑 Hapus</button></div>` : ""}
             </div>
           </div>`;
-        }).join("")}
+        }).join("")}`; };
+  return `
+  <section class="page active">
+    <div class="container">
+      <h2 class="section-title">Kegiatan &amp; Pengumuman Koperasi</h2>
+      ${canInput ? `<button class="btn btn-primary btn-sm" style="margin-bottom:16px" onclick="nav('input')">+ Input Kegiatan Baru</button>` : ""}
+      <div class="card">
+        <button class="btn btn-primary btn-sm" id="btnKeg" onclick="lazyShow('btnKeg','boxKeg',window._kegDaftar)">📊 Tampilkan Daftar Kegiatan</button>
+        <div id="boxKeg" style="margin-top:10px"></div>
       </div>
     </div>
   </section>`;
