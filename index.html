@@ -272,6 +272,8 @@ td[style*="background:var(--primary-dark)"]{background:var(--primary-dark)!impor
 .stat-card .val{font-family:var(--f-display);font-size:22px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;letter-spacing:-.02em;line-height:1.2}
 .stat-card .lbl{font-size:12.5px;color:var(--muted)}
 .chart-wrap{background:var(--card);border:1px solid var(--border);border-radius:var(--r-lg);padding:16px;margin:0 auto 16px;box-shadow:var(--shadow-1);aspect-ratio:1/1;width:100%;max-width:680px;box-sizing:border-box;position:relative}
+.chart-wrap--sm{max-width:340px}
+.chart-wrap--wide{max-width:none;aspect-ratio:2/1}
 .chart-wrap canvas{max-width:100%;display:block}
 
 /* ============================ Formulir ============================ */
@@ -1564,7 +1566,7 @@ function renderDashboardEvaluasi(){
           <h3 style="margin:0">Tren ${rows[0].tahun}–${latest.tahun} (${rows.length} tahun)</h3>
           <span style="background:${verdict.c};color:#fff;padding:4px 12px;border-radius:20px;font-size:12px;font-weight:700;letter-spacing:.3px">${verdict.t}</span>
         </div>
-        <div class="chart-wrap" style="margin-bottom:14px"><canvas id="chartDashSHUHist" height="130"></canvas></div>
+        <div class="chart-wrap chart-wrap--wide" style="margin-bottom:14px"><canvas id="chartDashSHUHist" height="130"></canvas></div>
         <div class="table-wrap"><table class="table-fin">
           <thead><tr><th>Tahun</th><th class="num">Total Aktiva</th><th class="num">Δ%</th><th class="num">SHU Bersih</th><th class="num">Δ%</th><th class="num">DER</th><th class="num">Margin SHU</th></tr></thead>
           <tbody>
@@ -1672,7 +1674,7 @@ function pageBeranda(){
       <div class="grid-2">
         <div class="card">
           <h3>${labelChart}</h3>
-          <div class="chart-wrap"><canvas id="chartBerandaSHU" height="180"></canvas></div>
+          <div class="chart-wrap chart-wrap--sm"><canvas id="chartBerandaSHU" height="180"></canvas></div>
           <p style="font-size:13px;color:var(--muted);margin-top:8px">${subChart}</p>
         </div>
         <div class="card">
