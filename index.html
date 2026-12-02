@@ -336,7 +336,7 @@ input:disabled,select:disabled{opacity:.65;cursor:not-allowed}
 .activity-body p{font-size:13.5px;color:var(--muted)}
 
 /* ============================ Footer ============================ */
-footer{position:relative;background:var(--primary-dark);color:#cbd5e1;padding:52px 0 22px;margin-top:56px}
+footer{position:relative;background:var(--primary-dark);color:#cbd5e1;padding:44px 0 20px;margin-top:28px}
 footer::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,transparent,var(--accent) 20%,var(--accent) 80%,transparent);opacity:.8}
 footer .grid-3{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:32px;margin-bottom:30px}
 footer h4{color:#fff;font-size:15.5px;margin-bottom:14px}
@@ -554,10 +554,7 @@ html[data-dark] .activity-item{border-bottom-color:#26365a}
 .section-title{margin-bottom:24px}
 .section-title+.section-sub{margin-top:-12px}
 
-/* ============================ Menu UX: Tampilan & Pencarian Cepat ============================ */
-#uxPanel{position:fixed;top:44px;right:12px;z-index:260;width:300px;max-width:calc(100vw - 24px);background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:var(--r-lg);box-shadow:var(--shadow-3);padding:16px;display:none}
-#uxPanel.open{display:block;animation:pop .2s var(--ease)}
-#uxPanel h4{font-size:15px;margin-bottom:12px;color:var(--primary-dark)}
+/* ============================ Menu UX: Tampilan & Tema (gabungan) + Pencarian Cepat ============================ */
 .ux-row{margin-bottom:14px}
 .ux-row>.ux-lbl{display:block;font-size:12.5px;font-weight:700;margin-bottom:7px}
 .ux-seg{display:flex;gap:3px;padding:3px;background:var(--light);border:1px solid var(--border);border-radius:11px}
@@ -599,8 +596,7 @@ html[data-compact] .form-group{margin-bottom:11px}
 html[data-compact] .card-grid,html[data-compact] .grid-2,html[data-compact] .grid-3{gap:12px}
 /* Kurangi gerakan */
 html[data-calm] *,html[data-calm] *::before,html[data-calm] *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
-html[data-dark] #uxPanel,html[data-dark] #cmdk .box{background:#162036;border-color:#3a4f78;color:#e8eefc}
-html[data-dark] #uxPanel h4{color:#f8fafc}
+html[data-dark] #cmdk .box{background:#162036;border-color:#3a4f78;color:#e8eefc}
 html[data-dark] .ux-seg,html[data-dark] .ux-sw,html[data-dark] #cmdk .hint,html[data-dark] kbd{background:#0c1426;border-color:#3a4f78;color:#e2e8f0}
 html[data-dark] #cmdk input{background:#162036;border-color:#3a4f78;color:#f1f5f9}
 </style>
@@ -613,13 +609,19 @@ html[data-dark] #cmdk input{background:#162036;border-color:#3a4f78;color:#f1f5f
     <span>📍 Jl. Nusantara No. 01, Kampung Melayu, Banyuwangi, Jawa Timur</span>
     <div style="display:flex;align-items:center;gap:14px">
       <span>NIK: 3510180040001 · Badan Hukum: 7418/BH/II/1992</span>
-      <button id="themeBtn" class="theme-btn" onclick="toggleThemePopover(event)" title="Ganti tema warna">🎨 Tema</button>
+      <button id="themeBtn" class="theme-btn" onclick="toggleThemePopover(event)" title="Tampilan & tema warna">🎨 Tampilan &amp; Tema</button>
     </div>
   </div>
 </div>
-<div id="themePopover" style="display:none;position:fixed;top:40px;right:12px;z-index:250;background:var(--card);border:1px solid var(--border);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:14px;width:240px">
-  <div style="font-weight:700;margin-bottom:10px;font-size:14px">🎨 Tema Warna</div>
+<div id="themePopover" style="display:none;position:fixed;top:40px;right:12px;z-index:250;background:var(--card);border:1px solid var(--border);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:14px;width:290px;max-width:calc(100vw - 24px)">
+  <div style="font-weight:700;margin-bottom:10px;font-size:14px">🎨 Tampilan &amp; Tema</div>
+  <div style="font-size:11px;color:var(--muted);margin-bottom:6px;text-transform:uppercase;letter-spacing:.04em">Warna</div>
   <div id="themeSwatches" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"></div>
+  <div style="font-size:11px;color:var(--muted);margin:12px 0 6px;text-transform:uppercase;letter-spacing:.04em">Tampilan</div>
+  <div class="ux-row"><span class="ux-lbl">Ukuran huruf</span><div class="ux-seg" id="uxFs" role="group" aria-label="Ukuran huruf"><button type="button" data-v="sm">Kecil</button><button type="button" data-v="md">Normal</button><button type="button" data-v="lg">Besar</button><button type="button" data-v="xl">Sangat besar</button></div></div>
+  <div class="ux-sw" role="switch" tabindex="0" id="uxCompact"><span>Mode ringkas<small>Lebih banyak baris per layar</small></span><span class="tg"></span></div>
+  <div class="ux-sw" role="switch" tabindex="0" id="uxCalm"><span>Kurangi animasi<small>Nyaman untuk mata &amp; perangkat lambat</small></span><span class="tg"></span></div>
+  <div class="ux-foot"><span>Cari menu: <kbd>Ctrl</kbd>+<kbd>K</kbd></span><button type="button" id="uxReset">Atur ulang</button></div>
   <button onclick="toggleThemePopover(event)" class="btn btn-ghost btn-sm" style="width:100%;margin-top:12px">Tutup</button>
 </div>
 
@@ -959,7 +961,7 @@ html[data-dark] #cmdk input{background:#162036;border-color:#3a4f78;color:#f1f5f
       </div>
     </div>
     <div class="footer-bottom">
-      © 2026 Koperasi PIJAR LARE BLAMBANGAN · Portal Digital Koperasi · Dibangun dengan Supabase + Vercel
+      © 2026 Koperasi PIJAR LARE BLAMBANGAN · Portal Digital Koperasi · Powered by 703703
     </div>
   </div>
 </footer>
@@ -1533,7 +1535,7 @@ function renderDashboardEvaluasi(){
   const dSHU=pct(Number(latest.shu_bersih)||0,prevSHU);
   const last3=rows.slice(-3);
   return `
-      <h3 class="section-title" style="margin-top:32px">📊 Detail Evaluasi Laporan Keuangan (Tahunan)</h3>
+      <h3 class="section-title" style="margin-top:20px">📊 Detail Evaluasi Laporan Keuangan (Tahunan)</h3>
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
           <h3 style="margin:0">Tren ${rows[0].tahun}–${latest.tahun} (${rows.length} tahun)</h3>
@@ -1662,7 +1664,7 @@ function pageBeranda(){
         </div>
       </div>
       ${renderDashboardEvaluasi()}
-      <h3 class="section-title" style="margin-top:32px">Unit Usaha Koperasi</h3>
+      <h3 class="section-title" style="margin-top:20px">Unit Usaha Koperasi</h3>
       <div class="card-grid">
         ${DEMO.usaha.map(u => `
           <div class="card">
@@ -1694,7 +1696,7 @@ function pageProfil(){
           <tr><th>Notaris Pembuat Akta</th><td>${p.notaris}</td></tr>
           <tr><th>Jumlah Anggota</th><td>${p.jumlah_anggota} orang (pegawai &amp; pensiunan PLN)</td></tr>
           <tr><th>Periode Pengurus</th><td>${p.periode_pengurus}</td></tr>
-          <tr><th>RAT Terakhir</th><td>${p.rat_terakhir}</td></tr>
+          <tr><th>RALB (Rapat Anggota Luarbiasa)</th><td>${p.rat_terakhir}</td></tr>
         </table>
       </div>
       <div class="card" style="margin-top:16px">
@@ -7393,7 +7395,7 @@ window.addEventListener("DOMContentLoaded", () => {
 });
 </script>
 <script>
-/* ===== Menu UX: Tampilan (ukuran huruf, ringkas, kurangi gerakan) + Pencarian cepat menu (Ctrl/Cmd+K atau /) ===== */
+/* ===== Menu UX: Tampilan & Tema (gabungan) + Pencarian cepat menu (Ctrl/Cmd+K atau /) ===== */
 (function(){
   var KEY="kp_ux_v1", root=document.documentElement, st={fs:"md",compact:false,calm:false};
   try{ var o=JSON.parse(localStorage.getItem(KEY)||"{}"); if(o&&typeof o==="object"){ st.fs=["sm","md","lg","xl"].indexOf(o.fs)>=0?o.fs:"md"; st.compact=!!o.compact; st.calm=!!o.calm; } }catch(e){}
@@ -7407,39 +7409,25 @@ window.addEventListener("DOMContentLoaded", () => {
   apply();
   var tb=document.getElementById("themeBtn"); if(!tb||!tb.parentNode) return;
   function mk(tag,cls,html){ var e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
-  var bUx=mk("button","theme-btn","⚙ Tampilan"); bUx.id="uxBtn"; bUx.type="button"; bUx.title="Atur ukuran huruf, kepadatan, dan animasi"; bUx.setAttribute("aria-haspopup","dialog"); bUx.setAttribute("aria-expanded","false");
+  /* Tombol Cari Menu (search) — tetap terpisah */
   var bSr=mk("button","theme-btn","🔍 Cari menu"); bSr.id="searchBtn"; bSr.type="button"; bSr.title="Cari menu cepat (Ctrl+K)";
-  tb.parentNode.insertBefore(bSr,tb); tb.parentNode.insertBefore(bUx,tb);
-
-  var panel=mk("div",null,
-    '<h4>Pengaturan Tampilan</h4>'+
-    '<div class="ux-row"><span class="ux-lbl">Ukuran huruf</span><div class="ux-seg" id="uxFs" role="group" aria-label="Ukuran huruf">'+
-      '<button type="button" data-v="sm">Kecil</button><button type="button" data-v="md">Normal</button><button type="button" data-v="lg">Besar</button><button type="button" data-v="xl">Sangat besar</button></div></div>'+
-    '<div class="ux-sw" role="switch" tabindex="0" id="uxCompact"><span>Mode ringkas<small>Lebih banyak baris per layar</small></span><span class="tg"></span></div>'+
-    '<div class="ux-sw" role="switch" tabindex="0" id="uxCalm"><span>Kurangi animasi<small>Nyaman untuk mata &amp; perangkat lambat</small></span><span class="tg"></span></div>'+
-    '<div class="ux-foot"><span>Cari menu: <kbd>Ctrl</kbd>+<kbd>K</kbd></span><button type="button" id="uxReset">Atur ulang</button></div>');
-  panel.id="uxPanel"; panel.setAttribute("role","dialog"); panel.setAttribute("aria-label","Pengaturan tampilan"); document.body.appendChild(panel);
+  tb.parentNode.insertBefore(bSr,tb);
+  /* Kontrol UX (font/ringkas/animasi) sekarang di dalam #themePopover (gabungan dgn tema warna) */
+  var panel=document.getElementById("themePopover");
   function sync(){
     panel.querySelectorAll("#uxFs button").forEach(function(b){ b.setAttribute("aria-pressed", String(b.getAttribute("data-v")===st.fs)); });
     panel.querySelector("#uxCompact").setAttribute("aria-checked",String(st.compact));
     panel.querySelector("#uxCalm").setAttribute("aria-checked",String(st.calm));
   }
-  sync();
-  function closeUx(){ panel.classList.remove("open"); bUx.setAttribute("aria-expanded","false"); }
-  bUx.addEventListener("click",function(e){ e.stopPropagation(); var pop=document.getElementById("themePopover"); if(pop) pop.style.display="none"; var o=panel.classList.toggle("open"); bUx.setAttribute("aria-expanded",String(o)); });
-  panel.addEventListener("click",function(e){ e.stopPropagation(); var b=e.target.closest("#uxFs button"); if(b){ st.fs=b.getAttribute("data-v"); apply(); sync(); } if(e.target.closest("#uxReset")){ st={fs:"md",compact:false,calm:false}; apply(); sync(); } });
-  ["uxCompact","uxCalm"].forEach(function(id){ var el=panel.querySelector("#"+id); function t(){ if(id==="uxCompact") st.compact=!st.compact; else st.calm=!st.calm; apply(); sync(); } el.addEventListener("click",t); el.addEventListener("keydown",function(e){ if(e.key===" "||e.key==="Enter"){ e.preventDefault(); t(); } }); });
-  document.addEventListener("click",closeUx);
-  tb.addEventListener("click",closeUx);
-
+  if(panel){ sync(); panel.addEventListener("click",function(e){ e.stopPropagation(); var b=e.target.closest("#uxFs button"); if(b){ st.fs=b.getAttribute("data-v"); apply(); sync(); } if(e.target.closest("#uxReset")){ st={fs:"md",compact:false,calm:false}; apply(); sync(); } }); }
+  ["uxCompact","uxCalm"].forEach(function(id){ if(!panel) return; var el=panel.querySelector("#"+id); if(!el) return; function t(){ if(id==="uxCompact") st.compact=!st.compact; else st.calm=!st.calm; apply(); sync(); } el.addEventListener("click",t); el.addEventListener("keydown",function(e){ if(e.key===" "||e.key==="Enter"){ e.preventDefault(); t(); } }); });
   /* Pencarian cepat */
   var ck=mk("div",null,'<div class="box" role="dialog" aria-label="Cari menu"><input type="text" id="cmdkIn" placeholder="Ketik nama menu… (mis. laporan, pinjaman, chat)" autocomplete="off" aria-label="Cari menu"><ul id="cmdkList" role="listbox"></ul><div class="hint"><span><kbd>↑</kbd> <kbd>↓</kbd> pilih</span><span><kbd>Enter</kbd> buka</span><span><kbd>Esc</kbd> tutup</span></div></div>');
   ck.id="cmdk"; document.body.appendChild(ck);
   var inp=ck.querySelector("#cmdkIn"), ul=ck.querySelector("#cmdkList"), items=[], sel=0;
   function collect(){
     items=[]; document.querySelectorAll("#mainNav a").forEach(function(a){ if(a.offsetParent!==null||a.getClientRects().length){ var t=(a.textContent||"").replace(/\s+/g," ").trim(); if(t) items.push({t:t,fn:function(){a.click();}}); } });
-    items.push({t:"Ganti tema warna",s:"Tampilan",fn:function(){ tb.click(); }});
-    items.push({t:"Pengaturan tampilan (ukuran huruf, ringkas)",s:"Tampilan",fn:function(){ bUx.click(); }});
+    items.push({t:"Pengaturan tampilan & tema",s:"Tampilan",fn:function(){ tb.click(); }});
   }
   function esc(x){ return String(x).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
   function render(){
@@ -7464,7 +7452,7 @@ window.addEventListener("DOMContentLoaded", () => {
     var tg=e.target, typing=tg&&(/^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName)||tg.isContentEditable);
     if((e.ctrlKey||e.metaKey)&&String(e.key).toLowerCase()==="k"){ e.preventDefault(); ck.classList.contains("open")?closeCk():openCk(); }
     else if(e.key==="/"&&!typing&&!e.ctrlKey&&!e.metaKey&&!e.altKey){ e.preventDefault(); openCk(); }
-    else if(e.key==="Escape"){ closeUx(); } });
+    else if(e.key==="Escape"){ var tp=document.getElementById("themePopover"); if(tp) tp.style.display="none"; } });
 })();
 /* Penanda tema gelap: memberi atribut data-dark bila warna kartu tema gelap */
 (function(){
