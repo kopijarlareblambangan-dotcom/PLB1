@@ -848,6 +848,19 @@ html[data-dark] #cmdk input{background:#162036;border-color:#3a4f78;color:#f1f5f
 .ai-spinner{display:inline-block;width:14px;height:14px;border:2px solid var(--muted);border-top-color:var(--primary);border-radius:50%;animation:ai-spin 1s linear infinite;vertical-align:middle}
 @keyframes ai-spin{to{transform:rotate(360deg)}}
 </style>
+<!-- Modal Hitung dari Buku Besar (V3.60.19) -->
+<div class="modal-overlay" id="hitungBBModal">
+  <div class="modal" style="max-width:780px">
+    <div class="modal-header"><h3>🔗 Hitung Laporan dari Buku Besar</h3><button class="modal-close" onclick="tutupHitungBB()">&times;</button></div>
+    <div class="modal-body">
+      <div id="hitungBBBody"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+        <button class="btn btn-primary" onclick="isiFormDariBB()">✅ Isi Form Laporan</button>
+        <button class="btn btn-ghost" onclick="tutupHitungBB()">Tutup</button>
+      </div>
+    </div>
+  </div>
+</div>
 <!-- Anggota Modal (Admin/Bendahara CRUD) -->
 <div class="modal-overlay" id="anggotaModal">
   <div class="modal" style="max-width:560px">
@@ -2288,9 +2301,11 @@ function pageInput(){
             <div class="form-group"><label>PPH</label><input type="number" id="lk_pph" value="0"></div>
             <div class="form-group"><label>SHU Bersih</label><input type="number" id="lk_shu_bersih" value="0"></div>
           </div>
-          <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+          <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
             <button class="btn btn-primary" onclick="saveLapKeu()">Simpan Laporan</button>
+            <button class="btn btn-blue" onclick="bukaHitungDariBB()">🔗 Hitung dari Buku Besar</button>
             <button class="btn btn-ghost" onclick="resetLapKeuForm()">Reset Form</button>
+            <span style="font-size:11px;color:var(--muted)">Isi otomatis neraca &amp; SHU dari transaksi BB tahun terpilih.</span>
           </div>
         </div>
         <div class="card" style="margin-top:14px">
@@ -6912,6 +6927,112 @@ async function saveLapKeu(){
     renderPage("input");
   }
 }
+/* ===== V3.60.19: Interkoneksi Buku Besar -> Neraca/SHU/Laporan Tahunan ===== */
+/* Rekap transaksi BB satu tahun -> saldo movement per akun + roll-up per pos neraca & komponen SHU.
+   Memakai CHART_OF_ACCOUNTS (field neraca/shu/normal) — tidak perlu config mapping terpisah. */
+function rekapBBDariTahun(tahun){
+  const tt = Number(tahun);
+  const yTahun = b => { const s=String(b.tanggal||""); const n=Number(s.slice(0,4)); if(n) return n; const d=new Date(b.tanggal); return isNaN(d)?0:d.getFullYear(); };
+  const rows = bukuBesarRowsRaw().filter(b => yTahun(b)===tt);
+  const akun = {};
+  rows.forEach(b => {
+    const kp = String(b.kp||"").trim();
+    if(!kp) return;
+    const meta = CHART_OF_ACCOUNTS[kp] || {nama: b.akun||kp, kel:"(tak terdaftar di chart)", neraca:null, shu:null, normal:null};
+    if(!akun[kp]) akun[kp] = {kp, nama:meta.nama, kel:meta.kel, neraca:meta.neraca, shu:meta.shu, normal:meta.normal, debet:0, kredit:0};
+    akun[kp].debet  += Number(b.debet)||0;
+    akun[kp].kredit += Number(b.kredit)||0;
+  });
+  const list = Object.values(akun);
+  list.forEach(a => { a.saldo = a.normal==="K" ? (a.kredit - a.debet) : (a.debet - a.kredit); });
+  const neraca = {aktiva_lancar:0, aktiva_tetap:0, kewajiban_jp:0, ekuitas:0};
+  const shu = {pendapatan:0, beban:0};
+  const unclassified = [];
+  list.forEach(a => {
+    if(a.neraca && Object.prototype.hasOwnProperty.call(neraca, a.neraca)) neraca[a.neraca] += a.saldo;
+    else if(a.shu && Object.prototype.hasOwnProperty.call(shu, a.shu)) shu[a.shu] += a.saldo;
+    else unclassified.push(a);
+  });
+  const ord = {aktiva_lancar:0, aktiva_tetap:1, kewajiban_jp:2, ekuitas:3, pendapatan:4, beban:5};
+  list.sort((a,b)=> {
+    const ra = a.neraca?ord[a.neraca]:(a.shu?ord[a.shu]:99), rb = b.neraca?ord[b.neraca]:(b.shu?ord[b.shu]:99);
+    return ra!==rb ? ra-rb : String(a.kp).localeCompare(String(b.kp), undefined, {numeric:true});
+  });
+  return {tahun:tt, jmlTransaksi:rows.length, akun:list, neraca, shu, unclassified};
+}
+/* Saldo akhir neraca = saldo akhir tahun lalu (lapKeuRows) + movement tahun ini (BB).
+   SHU (pendapatan/beban) = movement tahun ini (P&L reset per tahun). */
+function hitungLapKeuDariBB(tahun){
+  const rek = rekapBBDariTahun(tahun);
+  const prev = lapKeuRows().find(r => Number(r.tahun) === Number(tahun)-1) || null;
+  const mv = rek.neraca;
+  const aktiva_lancar = (prev?Number(prev.aktiva_lancar)||0:0) + mv.aktiva_lancar;
+  const aktiva_tetap  = (prev?Number(prev.aktiva_tetap)||0:0)  + mv.aktiva_tetap;
+  const total_aktiva  = aktiva_lancar + aktiva_tetap;
+  const kewajiban     = (prev?Number(prev.kewajiban)||0:0)     + mv.kewajiban_jp;
+  const ekuitas       = (prev?Number(prev.ekuitas)||0:0)       + mv.ekuitas;
+  const pendapatan    = rek.shu.pendapatan;
+  const beban         = rek.shu.beban;
+  const shu_sebelum   = pendapatan - beban;
+  return {rek, prev, aktiva_lancar, aktiva_tetap, total_aktiva, kewajiban, ekuitas, pendapatan, beban, shu_sebelum};
+}
+function bukaHitungDariBB(){
+  const tahunEl = $("lk_tahun");
+  let tahun = tahunEl ? Number(tahunEl.value) : 0;
+  if(!tahun){ tahun = laporanTahun || new Date().getFullYear(); if(tahunEl) tahunEl.value = tahun; }
+  const h = hitungLapKeuDariBB(tahun);
+  const body = $("hitungBBBody"); const m = $("hitungBBModal");
+  if(!body || !m) return;
+  if(!h.rek.jmlTransaksi){
+    body.innerHTML = '<div style="padding:18px;text-align:center;color:var(--muted)">Tidak ada transaksi Buku Besar untuk tahun '+tahun+'. Input/upload BB tahun '+tahun+' dulu di menu <b>Input Laporan → Input Buku Besar</b>.</div>';
+    m.classList.add("show"); return;
+  }
+  const r = h.rek;
+  const rowA = a => '<tr><td><code>'+escapeHtml(a.kp)+'</code></td><td>'+escapeHtml(a.nama)+'</td><td style="font-size:11px;color:var(--muted)">'+escapeHtml(a.kel||"-")+'</td><td class="num">'+fmtIDR(a.debet)+'</td><td class="num">'+fmtIDR(a.kredit)+'</td><td class="num" style="font-weight:600">'+fmtIDR(a.saldo)+'</td></tr>';
+  const prevAda = !!h.prev;
+  body.innerHTML =
+    '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px;font-size:12px;color:var(--muted);align-items:center"><span>Tahun: <b style="color:var(--dark)">'+tahun+'</b></span><span>· Transaksi BB: <b style="color:var(--dark)">'+r.jmlTransaksi+'</b></span><span>· Akun terpakai: <b style="color:var(--dark)">'+r.akun.length+'</b></span>'+(r.unclassified.length?'<span style="color:var(--danger)">· '+r.unclassified.length+' akun tak terklasifikasi</span>':'')+'</div>'
+    + '<div class="table-wrap" style="max-height:260px;overflow:auto"><table class="table-fin"><thead><tr><th>KP</th><th>Nama Akun</th><th>Kelompok</th><th class="num">Debet</th><th class="num">Kredit</th><th class="num">Saldo Mov.</th></tr></thead><tbody>'+r.akun.map(rowA).join("")+'</tbody></table></div>'
+    + '<div style="margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:13px">'
+    +   '<div style="padding:10px 12px;background:var(--light);border-radius:8px"><b>Neraca — saldo akhir</b><span style="font-size:10px;color:var(--muted)"> (thn lalu + movement)</span><table style="width:100%;margin-top:6px;font-size:12px">'
+    +     '<tr><td>Aktiva Lancar</td><td class="num">'+fmtIDR(h.aktiva_lancar)+'</td></tr>'
+    +     '<tr><td>Aktiva Tetap</td><td class="num">'+fmtIDR(h.aktiva_tetap)+'</td></tr>'
+    +     '<tr style="font-weight:700"><td>Total Aktiva</td><td class="num">'+fmtIDR(h.total_aktiva)+'</td></tr>'
+    +     '<tr><td>Kewajiban*</td><td class="num">'+fmtIDR(h.kewajiban)+'</td></tr>'
+    +     '<tr><td>Ekuitas</td><td class="num">'+fmtIDR(h.ekuitas)+'</td></tr>'
+    +   '</table></div>'
+    +   '<div style="padding:10px 12px;background:#ecfdf5;border-radius:8px"><b>SHU — dari BB tahun ini</b><table style="width:100%;margin-top:6px;font-size:12px">'
+    +     '<tr><td>Pendapatan</td><td class="num">'+fmtIDR(h.pendapatan)+'</td></tr>'
+    +     '<tr><td>Beban</td><td class="num">'+fmtIDR(h.beban)+'</td></tr>'
+    +     '<tr style="font-weight:700"><td>SHU sebelum Pajak</td><td class="num">'+fmtIDR(h.shu_sebelum)+'</td></tr>'
+    +   '</table></div>'
+    + '</div>'
+    + '<div style="margin-top:10px;font-size:11px;color:var(--muted);line-height:1.55">'
+    +   (prevAda ? 'Saldo akhir neraca = saldo akhir tahun lalu (lap. keuangan '+(Number(tahun)-1)+') + pergerakan BB tahun '+tahun+'. ' : '<b style="color:var(--danger)">Laporan tahun '+(Number(tahun)-1)+' belum ada</b> — saldo akhir = pergerakan BB tahun '+tahun+' saja (tanpa saldo awal). ')
+    +   'SHU (pendapatan/beban) = pergerakan BB tahun ini (P&L reset per tahun). '
+    +   '* Kewajiban dari BB hanya akun <b>kewajiban jangka pendek</b> (mis. Titipan Pot); kewajiban jangka panjang lain direkonsiliasi manual.'
+    + '</div>';
+  m.classList.add("show");
+}
+function isiFormDariBB(){
+  const tahunEl = $("lk_tahun");
+  const tahun = tahunEl ? Number(tahunEl.value) : 0;
+  if(!tahun){ toast("Isi tahun dulu.","error"); return; }
+  const h = hitungLapKeuDariBB(tahun);
+  if(!h.rek.jmlTransaksi){ toast("Tidak ada transaksi BB untuk tahun "+tahun+".","error",6000); return; }
+  const set = (id,val) => { const e=$(id); if(e) e.value = Math.round(val||0); };
+  set("lk_aktiva_lancar", h.aktiva_lancar);
+  set("lk_aktiva_tetap",  h.aktiva_tetap);
+  set("lk_total_aktiva",  h.total_aktiva);
+  set("lk_kewajiban",     h.kewajiban);
+  set("lk_ekuitas",       h.ekuitas);
+  set("lk_pendapatan",    h.pendapatan);
+  set("lk_beban",         h.beban);
+  set("lk_shu_sebelum",   h.shu_sebelum);
+  const m = $("hitungBBModal"); if(m) m.classList.remove("show");
+  toast("Form laporan diisi dari Buku Besar "+tahun+". Periksa PPH & SHU Bersih lalu Simpan.","success",7000);
+}
+function tutupHitungBB(){ const m=$("hitungBBModal"); if(m) m.classList.remove("show"); }
 async function deleteLapKeu(id){
   if (!id || !IS_LIVE || !sb){ toast("(Demo) Jalankan di mode LIVE untuk hapus data.", "info"); return; }
   if (!confirm("Hapus laporan keuangan ini?")) return;
