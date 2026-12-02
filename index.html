@@ -599,6 +599,13 @@ html[data-calm] *,html[data-calm] *::before,html[data-calm] *::after{animation:n
 html[data-dark] #cmdk .box{background:#162036;border-color:#3a4f78;color:#e8eefc}
 html[data-dark] .ux-seg,html[data-dark] .ux-sw,html[data-dark] #cmdk .hint,html[data-dark] kbd{background:#0c1426;border-color:#3a4f78;color:#e2e8f0}
 html[data-dark] #cmdk input{background:#162036;border-color:#3a4f78;color:#f1f5f9}
+/* V3.60.21: Framing foto — object-position center 30% (default center center memotong kepala).
+   Berlaku utk semua img people-photo (avatar/pengurus/anggota/profil/hover). TTD (object-fit:contain) tdk terpengaruh. */
+img[style*="object-fit:cover"],img[style*="object-fit: cover"]{object-position:center 30%}
+.foto-hover img{object-position:center 30%}
+/* V3.60.21: Proteksi konten — anti-select (form field & input pencarian tetap bisa diselect) */
+body{-webkit-user-select:none;-moz-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea,select,[contenteditable],#cmdkIn{ -webkit-user-select:text; -moz-user-select:text; user-select:text }
 </style>
 </head>
 <body>
@@ -7453,6 +7460,25 @@ window.addEventListener("DOMContentLoaded", () => {
     if((e.ctrlKey||e.metaKey)&&String(e.key).toLowerCase()==="k"){ e.preventDefault(); ck.classList.contains("open")?closeCk():openCk(); }
     else if(e.key==="/"&&!typing&&!e.ctrlKey&&!e.metaKey&&!e.altKey){ e.preventDefault(); openCk(); }
     else if(e.key==="Escape"){ var tp=document.getElementById("themePopover"); if(tp) tp.style.display="none"; } });
+})();
+/* ===== V3.60.21: Proteksi konten — anti-select, anti-copy, anti-right-click, anti-drag image ===== */
+/* Catatan: proteksi sisi klien (menahan pengguna biasa). Pengguna teknis masih bisa bypass via dev-tools/view-source.
+   Tidak memblok Ctrl+K (quick menu) / Ctrl+V (paste) / Ctrl+C di dalam form field (utk edit). */
+(function(){
+  function isField(t){ return t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable); }
+  document.addEventListener('contextmenu', function(e){ e.preventDefault(); return false; });
+  document.addEventListener('copy',  function(e){ if(!isField(e.target)) e.preventDefault(); });
+  document.addEventListener('cut',   function(e){ if(!isField(e.target)) e.preventDefault(); });
+  document.addEventListener('dragstart', function(e){ if(e.target && e.target.tagName==='IMG') e.preventDefault(); });
+  document.addEventListener('keydown', function(e){
+    var k = String(e.key||'').toUpperCase();
+    if(e.key==='F12'){ e.preventDefault(); return; }
+    if((e.ctrlKey||e.metaKey) && e.shiftKey && (k==='I'||k==='J'||k==='C')){ e.preventDefault(); return; }
+    if((e.ctrlKey||e.metaKey) && k==='U'){ e.preventDefault(); return; }
+    if((e.ctrlKey||e.metaKey) && k==='S'){ e.preventDefault(); return; }
+  });
+  try{ console.log('%c⚠ Konten dilindungi','color:#dc2626;font:700 16px sans-serif');
+       console.log('%cMohon tidak menyalin/mendistribusikan konten tanpa izin Koperasi PIJAR LARE BLAMBANGAN.','color:#64748b;font:12px sans-serif'); }catch(e){}
 })();
 /* Penanda tema gelap: memberi atribut data-dark bila warna kartu tema gelap */
 (function(){
