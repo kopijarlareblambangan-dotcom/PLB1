@@ -151,6 +151,7 @@ nav.main a:focus-visible{outline-offset:-2px}
 
 .badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.02em}
 .badge-admin{background:#fef3c7;color:#92400e}
+.badge-admin_toko{background:#d1fae5;color:#065f46}
 .badge-bendahara{background:#dbeafe;color:#1e40af}
 .badge-manager{background:#ede9fe;color:#5b21b6}
 .badge-pengurus{background:#e0e7ff;color:#3730a3}
@@ -899,6 +900,7 @@ input,textarea,select,[contenteditable],#cmdkIn{ -webkit-user-select:text; -moz-
           <option value="bendahara">Bendahara</option>
           <option value="manager">Manager</option>
           <option value="admin">Admin</option>
+          <option value="admin_toko">Admin Toko</option>
         </select>
       </div>
       <div style="display:flex;gap:8px;margin-top:16px">
@@ -4801,7 +4803,7 @@ function pageAdmin(){
       <div class="grid-3" style="margin-bottom:16px">
         <div class="stat-card"><div class="stat-icon blue">👥</div><div><div class="val">${DEMO.profile.jumlah_anggota}</div><div class="lbl">Total Anggota</div></div></div>
         <div class="stat-card"><div class="stat-icon green">📊</div><div><div class="val">4</div><div class="lbl">Tipe Laporan</div></div></div>
-        <div class="stat-card"><div class="stat-icon purple">🔐</div><div><div class="val">5</div><div class="lbl">Peran Pengguna</div></div></div>
+        <div class="stat-card"><div class="stat-icon purple">🔐</div><div><div class="val">${new Set(Object.values(DEMO_USERS).map(u=>u.role)).size}</div><div class="lbl">Peran Pengguna</div></div></div>
       </div>
       <div class="card">
         <h3>Daftar Pengguna Sistem</h3>
