@@ -987,7 +987,7 @@ input,textarea,select,[contenteditable],#cmdkIn{ -webkit-user-select:text; -moz-
             <div class="form-group"><label>ID Anggota</label><input type="text" id="anggotaId"></div>
             <div class="form-group"><label>Nama</label><input type="text" id="anggotaNama"></div>
             <div class="form-group"><label>Unit</label><input type="text" id="anggotaUnit"></div>
-            <div class="form-group"><label>Jabatan</label><input type="text" id="anggotaJabatan"></div>
+            <div class="form-group"><label>Jabatan</label><select id="anggotaJabatan"></select></div>
             <div class="form-group" style="grid-column:1/-1"><label>Alamat</label><input type="text" id="anggotaAlamat"></div>
             <div class="form-group"><label>No. HP</label><input type="text" id="anggotaHp"></div>
             <div class="form-group"><label>Simpanan Pokok (Rp)</label><input type="number" id="anggotaPokok"></div>
@@ -1351,6 +1351,8 @@ let livePinjaman = [];
 let livePelunasan = [];
 let liveKegiatan = [];
 let livePenghapusanQueue = [];
+let liveBelanjaProduk = [];   // V3.60.25: produk toko (LIVE)
+let liveBelanjaOrders = [];   // V3.60.25: pesanan belanja (LIVE)
 let laporanBulan = "";                       // "" = semua bulan
 let laporanTahun = new Date().getFullYear();
 let currentUser = null;
@@ -5626,6 +5628,33 @@ async function loadUsers(){
   }
 }
 
+/* ===== V3.60.27: Sumber tunggal daftar peran sistem (dipakai form Anggota + Pengguna Sistem) ===== */
+const PERAN_SISTEM = [
+  {v:"anggota", l:"Anggota"},
+  {v:"pengawas", l:"Pengawas"},
+  {v:"pengurus", l:"Pengurus"},
+  {v:"sekretaris", l:"Sekretaris"},
+  {v:"bendahara", l:"Bendahara"},
+  {v:"manager", l:"Manager"},
+  {v:"admin", l:"Admin"},
+  {v:"admin_toko", l:"Admin Toko"}
+];
+/* Bangun <option> dari PERAN_SISTEM. useCode=true -> value=kode enum (profiles.role);
+   useCode=false -> value=label (anggota.jabatan). Nilai selected yg belum ada di daftar
+   (mis. "Ketua" lama) dipertahankan sbg opsi ekstra supaya tidak hilang. */
+function peranSistemOptions(selected, useCode){
+  var sel = selected || "";
+  var html = "";
+  var inList = PERAN_SISTEM.some(function(p){ return p.l===sel || p.v===sel; });
+  if (sel && !inList){ html += '<option value="'+escapeHtml(sel)+'" selected>'+escapeHtml(sel)+'</option>'; }
+  PERAN_SISTEM.forEach(function(p){
+    var val = useCode ? p.v : p.l;
+    var isSel = (sel===p.v || sel===p.l) ? " selected" : "";
+    html += '<option value="'+val+'"'+isSel+'>'+p.l+'</option>';
+  });
+  return html;
+}
+
 function editUser(id){
   let u = liveUsers.find(x => x.id === id);
   if (!u){
@@ -5637,6 +5666,7 @@ function editUser(id){
   editingUserId = u.id;
   $("editUserNama").value = u.nama || "";
   $("editUserEmail").value = u.email || "";
+  $("editUserRole").innerHTML = peranSistemOptions(u.role || "anggota", true);
   $("editUserRole").value = u.role || "anggota";
   $("editUserKode").value = u.anggota_id || (u.id && /^A-/.test(u.id) ? u.id : "") || "";
   $("editUserModal").classList.add("show");
@@ -5698,8 +5728,11 @@ async function saveUser(){
       await loadUsers(); await loadAnggota(); renderPage("admin");
     } catch(err){
       const msg = String(err.message||err);
-      if (/user_role|invalid input value for enum/i.test(msg) && role === "manager"){
-        toast("Role 'manager' belum terdaftar di enum DB (user_role). Jalankan SQL migrasi v3.60: ALTER TYPE user_role ADD VALUE 'manager'; (lihat migrasi_sql_v360.sql bagian atas).","error",9000);
+      if (/user_role|invalid input value for enum/i.test(msg)){
+        // role belum terdaftar di enum user_role DB -> arahkan jalankan migration SQL
+        var hv = {manager:"v3.60 (migrasi_sql_v360.sql)", admin_toko:"v7 (migration_v7_belanja_toko.sql)"};
+        var h = hv[role] || "v7 (migration_v7_belanja_toko.sql)";
+        toast("Role '"+role+"' belum terdaftar di enum DB (user_role). Jalankan SQL migrasi "+h+" di Supabase SQL Editor: ALTER TYPE public.user_role ADD VALUE '"+role+"'; lalu muat ulang.","error",11000);
       } else { toast("Gagal: "+msg,"error"); }
       return;
     }
@@ -6272,6 +6305,7 @@ function openAnggotaModal(id){
   $("anggotaId").disabled = !isNew;
   $("anggotaNama").value = a?.nama || "";
   $("anggotaUnit").value = a?.unit || "PLN UP3 Banyuwangi";
+  $("anggotaJabatan").innerHTML = peranSistemOptions(a?.jabatan || "Anggota", false);
   $("anggotaJabatan").value = a?.jabatan || "Anggota";
   $("anggotaAlamat").value = a?.alamat || "";
   $("anggotaHp").value = a?.no_hp || "";
@@ -7350,14 +7384,18 @@ async function syncFromSupabase(forceRefresh=false){
       return all;
     } catch(e){ return null; }
   };
-  const [anggota, kegiatan, shuItems, neracaItems, pinjaman, settings, bukuBesar, pengurus, lapKeu, pengajuan, pelunasan, simpananWajib, penghapusanQueue] = await Promise.all([
+  const [anggota, kegiatan, shuItems, neracaItems, pinjaman, settings, bukuBesar, pengurus, lapKeu, pengajuan, pelunasan, simpananWajib, penghapusanQueue, belanjaProdukTb, belanjaOrdersTb] = await Promise.all([
     fetchTable("anggota"), fetchTable("kegiatan"), fetchTable("shu_items"),
     fetchTable("neraca_items"), fetchTable("pinjaman"), fetchTable("settings"),
     fetchTable("buku_besar"), fetchTable("pengurus"), fetchTable("laporan_keuangan"),
     fetchTable("pengajuan_pinjaman"), fetchTable("pelunasan_pinjaman"), fetchTable("simpanan_wajib_bulanan"),
-    fetchTable("penghapusan_queue")
+    fetchTable("penghapusan_queue"),
+    fetchTable("belanja_produk"), fetchTable("belanja_orders")
   ]);
   let changed = false;
+  // BELANJA (V3.60.25)
+  if (belanjaProdukTb) liveBelanjaProduk = belanjaProdukTb;
+  if (belanjaOrdersTb) liveBelanjaOrders = belanjaOrdersTb;
   // ANGGOTA
   if (anggota && anggota.length){
     DEMO.anggota = anggota.map(a => ({
@@ -7610,6 +7648,10 @@ function belanjaQ(s){ return "'"+String(s)+"'"; }
 function belanjaMk(tag,cls,html){ var e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
 function belanjaNormProduk(p){ return Object.assign({foto:null,diskon:0,promo:false,terlaris:false,desc:"",emoji:"📦"},p); }
 function belanjaProduk(){
+  if (IS_LIVE && liveBelanjaProduk && liveBelanjaProduk.length){
+    return liveBelanjaProduk.map(function(p){ return {id:p.id,nama:p.nama,kategori:p.kategori,harga:Number(p.harga)||0,stok:Number(p.stok)||0,satuan:p.satuan,emoji:p.emoji||"\u{1F4E6}",foto:p.foto_url||null,diskon:Number(p.diskon)||0,promo:!!p.promo,terlaris:!!p.terlaris,desc:p.deskripsi||""}; });
+  }
+  if (IS_LIVE){ return BELANJA_PRODUK_DEFAULT.slice(); }
   try{ var r=localStorage.getItem("kp_belanja_produk"); if(r){ var a=JSON.parse(r); if(Array.isArray(a)&&a.length){
     if(typeof a[0].diskon==="undefined"){ localStorage.setItem("kp_belanja_produk",JSON.stringify(BELANJA_PRODUK_DEFAULT)); return BELANJA_PRODUK_DEFAULT.slice(); }
     return a.map(belanjaNormProduk);
@@ -7626,6 +7668,10 @@ function belanjaCart(){
 }
 function belanjaCartSave(a){ var k=belanjaCartKey(); if(!k) return; localStorage.setItem(k,JSON.stringify(a)); }
 function belanjaOrders(){
+  if (IS_LIVE && liveBelanjaOrders){
+    return liveBelanjaOrders.map(function(o){ return {id:o.id,tgl:o.created_at||o.tgl,items:o.items||[],total:Number(o.total)||0,hemat:Number(o.hemat)||0,metode:o.metode,status:o.status,anggota_id:o.anggota_id,anggota_nama:o.anggota_nama||"",catatan:o.catatan||"",jurnal_id:o.jurnal_id||null}; });
+  }
+  if (IS_LIVE){ return []; }
   try{ var r=localStorage.getItem("kp_belanja_orders"); if(r) return JSON.parse(r)||[]; }catch(e){}
   return [];
 }
@@ -7770,7 +7816,7 @@ function belanjaCheckout(){
   document.getElementById("belanjaCheckoutModal").classList.add("show");
 }
 function belanjaCloseCheckout(){ var m=document.getElementById("belanjaCheckoutModal"); if(m) m.classList.remove("show"); }
-function belanjaConfirmCheckout(){
+async function belanjaConfirmCheckout(){
   var cart=belanjaCart(), produk=belanjaProduk();
   var items=cart.map(function(ci){ var p=produk.filter(function(x){return x.id===ci.id;})[0]; return p?{p:p,ci:ci}:null; }).filter(Boolean);
   if(!items.length){ toast("Keranjang kosong","info"); return; }
@@ -7778,9 +7824,22 @@ function belanjaConfirmCheckout(){
   var hemat=items.reduce(function(s,x){return s+(x.p.harga-belanjaHargaAkhir(x.p))*x.ci.qty;},0);
   var metodeSel=document.getElementById("belanjaCheckoutMetode"); var metode=metodeSel?metodeSel.value:"Bayar di Tempat";
   var catSel=document.getElementById("belanjaCheckoutCatatan"); var catatan=catSel?catSel.value.trim():"";
-  var orders=belanjaOrders();
   var oid="BLJ-"+Date.now().toString(36).toUpperCase().slice(-6);
-  var order={id:oid,tgl:new Date().toISOString(),items:items.map(function(x){var ha=belanjaHargaAkhir(x.p);return {id:x.p.id,nama:x.p.nama,emoji:x.p.emoji,foto:x.p.foto,harga:x.p.harga,harga_akhir:ha,diskon:Number(x.p.diskon)||0,qty:x.ci.qty,subtotal:ha*x.ci.qty};}),total:total,hemat:hemat,metode:metode,status:"menunggu",anggota_id:String(currentUser.id||currentUser.anggota_id||""),anggota_nama:currentUser.nama||"",catatan:catatan,jurnal_id:null};
+  var orderItems=items.map(function(x){var ha=belanjaHargaAkhir(x.p);return {id:x.p.id,nama:x.p.nama,emoji:x.p.emoji,foto:x.p.foto,harga:x.p.harga,harga_akhir:ha,diskon:Number(x.p.diskon)||0,qty:x.ci.qty,subtotal:ha*x.ci.qty};});
+  var anggotaId=String(currentUser.anggota_id||currentUser.id||"");
+  if (IS_LIVE && sb){
+    try{
+      var {error:e1}=await sb.from("belanja_orders").insert({id:oid,anggota_id:anggotaId,anggota_nama:currentUser.nama||"",items:orderItems,total:total,hemat:hemat,metode:metode,status:"menunggu",catatan:catatan,jurnal_id:null,created_by:currentUser.id});
+      if(e1) throw e1;
+      for(var i=0;i<items.length;i++){ var x=items[i]; var ns=Math.max(0,Number(x.p.stok)-Number(x.ci.qty)); await sb.from("belanja_produk").update({stok:ns}).eq("id",x.p.id); }
+      belanjaCartSave([]); belanjaUpdateBadge(); belanjaCloseCheckout();
+      toast("Pesanan "+oid+" dibuat. Menunggu konfirmasi admin toko.","success");
+      await syncFromSupabase(true); _belanjaState.tab="katalog"; renderPage("belanja");
+    }catch(e){ toast("Gagal membuat pesanan: "+(e.message||e),"error"); }
+    return;
+  }
+  var orders=belanjaOrders();
+  var order={id:oid,tgl:new Date().toISOString(),items:orderItems,total:total,hemat:hemat,metode:metode,status:"menunggu",anggota_id:anggotaId,anggota_nama:currentUser.nama||"",catatan:catatan,jurnal_id:null};
   orders.unshift(order); belanjaOrdersSave(orders);
   var prod=produk.map(function(p){ var ci=cart.filter(function(i){return i.id===p.id;})[0]; return ci?Object.assign({},p,{stok:Math.max(0,p.stok-ci.qty)}):p; });
   belanjaProdukSave(prod);
@@ -7790,7 +7849,7 @@ function belanjaConfirmCheckout(){
 }
 function belanjaRiwayatHTML(){
   if(!currentUser) return "";
-  var uid=String(currentUser.id||currentUser.anggota_id||"");
+  var uid=String(currentUser.anggota_id||currentUser.id||"");
   var orders=belanjaOrders().filter(function(o){return String(o.anggota_id)===uid;});
   if(!orders.length) return "";
   return '<div class="belanja-section"><div class="bs-head"><h3>📋 Riwayat Pesanan Saya</h3></div>'+orders.map(belanjaOrderHTML).join("")+'</div>';
@@ -7818,33 +7877,53 @@ function belanjaAdminOrderRowHTML(o){
     : (o.status==="diproses" ? '<button class="btn btn-sm btn-primary" onclick="belanjaSetStatus('+belanjaQ(o.id)+',\'selesai\')">Selesai</button>' : '');
   return '<div class="belanja-order"><div class="oh"><div><div class="oid">'+escapeHtml(o.id)+'</div><div style="font-size:11px;color:var(--muted)">'+(function(d){try{return fmtDateID(d);}catch(e){return d;}})(o.tgl)+' · '+escapeHtml(o.anggota_nama)+' ('+escapeHtml(o.anggota_id)+') · '+escapeHtml(o.metode)+(o.jurnal_id?' · <span style="color:var(--success)">Jurnal '+escapeHtml(o.jurnal_id)+'</span>':'')+'</div></div><div class="ostat '+o.status+'">'+(lbl[o.status]||o.status)+'</div></div><div style="font-size:13px">'+o.items.map(function(it){return foto2(it)+" "+escapeHtml(it.nama)+" × "+it.qty;}).join(", ")+'</div>'+(o.hemat>0?'<div class="hemat" style="margin-top:4px">Hemat '+fmtIDR(o.hemat)+'</div>':'')+'<div style="display:flex;justify-content:space-between;margin-top:8px;font-weight:800"><span>Total</span><span style="color:var(--primary)">'+fmtIDR(o.total)+'</span></div>'+(o.catatan?'<div style="font-size:11px;color:var(--muted);margin-top:6px">📝 '+escapeHtml(o.catatan)+'</div>':'')+(btns?'<div style="margin-top:10px;display:flex;gap:8px">'+btns+'</div>':'')+'</div>';
 }
-function belanjaSetStatus(oid, status){
+async function belanjaSetStatus(oid, status){
   var orders=belanjaOrders(); var o=orders.filter(function(x){return x.id===oid;})[0]; if(!o) return;
+  if (IS_LIVE && sb){
+    var patch={status:status};
+    if(status==="dibatalkan"&&o.status==="menunggu"){
+      for(var i=0;i<o.items.length;i++){ var it=o.items[i]; var p=liveBelanjaProduk.find(function(x){return x.id===it.id;}); if(p){ await sb.from("belanja_produk").update({stok:Number(p.stok)+Number(it.qty)}).eq("id",it.id); } }
+    }
+    if(status==="selesai" && !o.jurnal_id){
+      var jid=await belanjaPostJurnal(o); if(jid){ patch.jurnal_id=jid; }
+    }
+    var {error}=await sb.from("belanja_orders").update(patch).eq("id",oid);
+    if(error){ toast("Gagal update pesanan: "+error.message,"error"); return; }
+    toast("Pesanan "+oid+" → "+({menunggu:"Menunggu",diproses:"Diproses",selesai:"Selesai",dibatalkan:"Dibatalkan"}[status]||status),"success");
+    await syncFromSupabase(true); renderPage("belanja");
+    return;
+  }
   if(status==="dibatalkan"&&o.status==="menunggu"){
     var prod=belanjaProduk().map(function(p){ var it=o.items.filter(function(i){return i.id===p.id;})[0]; return it?Object.assign({},p,{stok:p.stok+it.qty}):p; });
     belanjaProdukSave(prod);
   }
   if(status==="selesai" && !o.jurnal_id){
-    var jid=belanjaPostJurnal(o); if(jid){ o.jurnal_id=jid; }
+    var jid2=await belanjaPostJurnal(o); if(jid2){ o.jurnal_id=jid2; }
   }
   o.status=status; belanjaOrdersSave(orders);
   toast("Pesanan "+oid+" → "+({menunggu:"Menunggu",diproses:"Diproses",selesai:"Selesai",dibatalkan:"Dibatalkan"}[status]||status),"success");
   renderPage("belanja");
 }
 /* Auto-jurnal Buku Besar saat pesanan Selesai:
-   - Bayar di Tempat (tunai): Dr Kas 1000 / Cr Pendapatan Toko 70018
-   - Potong Tabungan/Gaji   : Dr Piutang Lain-lain 10250 / Cr Pendapatan Toko 70018
-   ref_anggota = anggota pembeli, supaya terekap per user. Dibuat sekali (jika jurnal_id belum ada). */
-function belanjaPostJurnal(o){
+   - Bayar di Tempat (tunai): Dr Kas 1000            / Cr Pendapatan Toko 70021
+   - Potong Tabungan/Gaji   : Dr Piutang Lain-lain 10250 / Cr Pendapatan Toko 70021
+   ref_anggota = anggota pembeli, sumber='belanja', ref_order = id pesanan. Dibuat sekali (jika jurnal_id belum ada). */
+async function belanjaPostJurnal(o){
   var kpDebit = o.metode==="Bayar di Tempat" ? "1000" : "10250";
   var kpKredit = "70021";
   var tgl=(o.tgl||new Date().toISOString()).slice(0,10);
   var nb="BLJ-"+o.id.replace(/^BLJ-/i,"");
   var ur="Penjualan Toko "+o.id+" — "+o.anggota_nama+" ("+o.metode+")";
   var base={ ku:"104", kb:"01", tanggal:tgl, no_bukti:nb, uraian:ur, sub:null, ref_anggota:o.anggota_id||null, sumber:"belanja", ref_order:o.id };
+  var rows=[Object.assign({},base,{kp:kpDebit,akun:_bbAkunNama(kpDebit),debet:o.total,kredit:0}), Object.assign({},base,{kp:kpKredit,akun:_bbAkunNama(kpKredit),debet:0,kredit:o.total})];
+  if (IS_LIVE && sb){
+    try{
+      for(var i=0;i<rows.length;i++){ var r=rows[i]; r.created_by=currentUser.id; var {error}=await sb.from("buku_besar").insert(r); if(error) throw error; }
+      return nb;
+    }catch(e){ toast("Gagal posting jurnal Buku Besar: "+(e.message||e),"error"); return null; }
+  }
   var arr=loadArr("demo_buku_besar");
-  arr.push(Object.assign({},base,{kp:kpDebit,akun:_bbAkunNama(kpDebit),debet:o.total,kredit:0}));
-  arr.push(Object.assign({},base,{kp:kpKredit,akun:_bbAkunNama(kpKredit),debet:0,kredit:o.total}));
+  arr.push(rows[0]); arr.push(rows[1]);
   localStorage.setItem("demo_buku_besar",JSON.stringify(arr));
   return nb;
 }
@@ -7879,6 +7958,16 @@ function belanjaEnsureProdukModal(){
 function belanjaFotoPilih(ev){
   var f=ev.target.files[0]; if(!f) return;
   if(f.size>5*1024*1024){ toast("Foto terlalu besar (maks 5MB)","info"); return; }
+  if (IS_LIVE && sb){
+    // LIVE: upload ke storage bucket belanja-foto -> simpan URL publik
+    var ext=(f.name.split(".").pop()||"jpg").toLowerCase().replace(/[^a-z0-9]/g,"");
+    var path="produk/"+Date.now()+"."+ext;
+    sb.storage.from("belanja-foto").upload(path, f, {contentType:f.type||"image/jpeg", upsert:true})
+      .then(function(){ var url=sb.storage.from("belanja-foto").getPublicUrl(path).data.publicUrl; window._belanjaFotoTmp=url; var prev=document.getElementById("belanjaFotoPrev"); if(prev){ prev.innerHTML='<img src="'+url+'" style="width:100%;height:100%;object-fit:cover">'; } toast("Foto diunggah","success"); })
+      .catch(function(e){ toast("Gagal upload foto: "+(e.message||e),"error"); });
+    return;
+  }
+  // DEMO: base64 (auto-resize 400px)
   var r=new FileReader();
   r.onload=function(e){
     var img=new Image();
@@ -7908,7 +7997,7 @@ function belanjaProdukForm(id){
   document.getElementById("belanjaProdukModal").classList.add("show");
 }
 function belanjaProdukClose(){ var m=document.getElementById("belanjaProdukModal"); if(m) m.classList.remove("show"); }
-function belanjaProdukSaveForm(){
+async function belanjaProdukSaveForm(){
   var id=document.getElementById("belanjaProdukId").value;
   var nama=document.getElementById("belanjaProdukNama").value.trim();
   var kategori=document.getElementById("belanjaProdukJenis").value;
@@ -7923,19 +8012,43 @@ function belanjaProdukSaveForm(){
   var fotoBaru=window._belanjaFotoTmp||null;
   if(!nama){ toast("Nama produk wajib diisi","info"); return; }
   if(harga<=0){ toast("Harga harus > 0","info"); return; }
+  if (IS_LIVE && sb){
+    var row={nama:nama,kategori:kategori,harga:harga,stok:stok,satuan:satuan,emoji:emoji,deskripsi:desc,diskon:diskon,promo:promo,terlaris:terlaris};
+    if(id){
+      var ex=liveBelanjaProduk.find(function(x){return x.id===id;});
+      var fotoFinal=fotoBaru||(ex&&ex.foto_url)||null;
+      if(fotoFinal) row.foto_url=fotoFinal; else row.foto_url=null;
+      var {error}=await sb.from("belanja_produk").update(row).eq("id",id);
+      if(error){ toast("Gagal simpan: "+error.message,"error"); return; }
+    }else{
+      var nid="P"+String(belanjaProduk().length+1).padStart(2,"0");
+      row.id=nid; row.created_by=currentUser.id;
+      if(fotoBaru) row.foto_url=fotoBaru;
+      var {error:e2}=await sb.from("belanja_produk").insert(row);
+      if(e2){ toast("Gagal tambah: "+e2.message,"error"); return; }
+    }
+    belanjaProdukClose(); toast("Produk disimpan","success");
+    await syncFromSupabase(true); renderPage("belanja");
+    return;
+  }
   var produk=belanjaProduk();
   if(id){
     var p=produk.filter(function(x){return x.id===id;})[0];
-    if(p){ var fotoFinal=fotoBaru||(p.foto||null); Object.assign(p,{nama:nama,kategori:kategori,harga:harga,stok:stok,satuan:satuan,emoji:emoji,desc:desc,diskon:diskon,promo:promo,terlaris:terlaris,foto:fotoFinal}); }
+    if(p){ var fotoFinal2=fotoBaru||(p.foto||null); Object.assign(p,{nama:nama,kategori:kategori,harga:harga,stok:stok,satuan:satuan,emoji:emoji,desc:desc,diskon:diskon,promo:promo,terlaris:terlaris,foto:fotoFinal2}); }
   }else{
-    var nid="P"+String(produk.length+1).padStart(2,"0"); while(produk.filter(function(x){return x.id===nid;}).length) nid="P"+Math.random().toString(36).slice(2,5).toUpperCase();
-    produk.push({id:nid,nama:nama,kategori:kategori,harga:harga,stok:stok,satuan:satuan,emoji:emoji,desc:desc,diskon:diskon,promo:promo,terlaris:terlaris,foto:fotoBaru});
+    var nid2="P"+String(produk.length+1).padStart(2,"0"); while(produk.filter(function(x){return x.id===nid2;}).length) nid2="P"+Math.random().toString(36).slice(2,5).toUpperCase();
+    produk.push({id:nid2,nama:nama,kategori:kategori,harga:harga,stok:stok,satuan:satuan,emoji:emoji,desc:desc,diskon:diskon,promo:promo,terlaris:terlaris,foto:fotoBaru});
   }
   belanjaProdukSave(produk); belanjaProdukClose();
   toast("Produk disimpan","success"); renderPage("belanja");
 }
-function belanjaProdukDelete(id){
+async function belanjaProdukDelete(id){
   if(!confirm("Hapus produk ini?")) return;
+  if (IS_LIVE && sb){
+    var {error}=await sb.from("belanja_produk").delete().eq("id",id);
+    if(error){ toast("Gagal hapus: "+error.message,"error"); return; }
+    toast("Produk dihapus","success"); await syncFromSupabase(true); renderPage("belanja"); return;
+  }
   var produk=belanjaProduk().filter(function(x){return x.id!==id;}); belanjaProdukSave(produk);
   toast("Produk dihapus","success"); renderPage("belanja");
 }
