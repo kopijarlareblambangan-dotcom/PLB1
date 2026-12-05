@@ -1536,7 +1536,11 @@ async function login(){
     } catch (err) {
       var msg = String(err.message || err);
       if (/email not confirmed|not confirmed|email_confirmed/i.test(msg)){
-        $("loginError").innerHTML = "Email Anda <b>belum terverifikasi</b>. Minta Admin menyetujui ulang akun Anda di menu Pengguna Sistem (menyetujui = sekaligus verifikasi email), atau cek email masuk/spam untuk tautan verifikasi dari Supabase.";
+        $("loginError").textContent = "Email belum terverifikasi. Karena project ini sudah memakai auto-confirm, minta Admin cek akun Anda di Supabase Dashboard → Authentication → Users (pastikan akun ada & email_confirmed_at terisi).";
+      } else if (/Database error querying schema|unexpected_failure/i.test(msg)){
+        $("loginError").innerHTML = "Akun Anda kemungkinan terkena RPC/trigger lama yang merusak data auth. Mintalah Admin menjalankan <code>revert_v8_drop_trigger.sql</code> di Supabase SQL Editor, lalu hapus + daftar ulang akun Anda via Dashboard jika masih bermasalah.";
+      } else if (/invalid credentials|invalid login|wrong password|password/i.test(msg)){
+        $("loginError").textContent = "Email atau kata sandi salah. Pastikan penulisan benar (huruf besar/kecil berpengaruh pada kata sandi).";
       } else {
         $("loginError").textContent = "Gagal masuk: " + msg;
       }
@@ -4891,6 +4895,22 @@ function pageAdmin(){
           <button class="btn btn-ghost" id="adm_ai_test_btn" onclick="testAdminAi()">Test Koneksi</button>
         </div>
       </div>
+      <div class="card" style="margin-top:16px;border-left:4px solid var(--success,#16a766)">
+        <h3>✅ Status Email Auto-Confirm & Catatan Approval</h3>
+        <p style="font-size:13px;color:var(--muted);margin-bottom:12px">
+          Project Supabase Anda sudah aktif <b>mailer_autoconfirm=true</b> → email anggota <b>otomatis terverifikasi</b> saat daftar.
+          Jadi saat Admin klik <b>Setujui</b> di Pengguna Sistem, sistem hanya mengubah <code>profiles.status</code> jadi <code>aktif</code> —
+          <b>tidak perlu</b> mengutak-atik <code>auth.users</code>. Anggota langsung bisa login setelah disetujui.
+        </p>
+        <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:12px;font-size:13px">
+          <b>Jika ada akun approved yang tidak bisa login</b> (error "Database error querying schema" / 500):
+          <ol style="margin:8px 0 0 18px;line-height:1.7">
+            <li>Jalankan <a href="https://supabase.com/dashboard" target="_blank" rel="noopener">Supabase Dashboard</a> → <b>SQL Editor</b></li>
+            <li>Buka file <code>revert_v8_drop_trigger.sql</code> (dari paket aplikasi), copy semua isinya → Paste → <b>Run</b>. Ini menghapus trigger/RPC lama yang merusak <code>auth.users</code>.</li>
+            <li>Untuk akun yang sudah terlanjur rusak (mis. <code>2@gmail.com</code>): buka <b>Dashboard → Authentication → Users</b>, hapus akun tersebut, lalu minta anggota <b>daftar ulang</b>. Akun baru akan langsung bisa login.</li>
+          </ol>
+        </div>
+      </div>
     </div>
   </section>`;
 }
@@ -5801,13 +5821,13 @@ async function approveUser(id){
   const u = liveUsers.find(x => x.id === id);
   if (!u){ toast("Pengguna tidak ditemukan.","error"); return; }
   try {
+    // Update profiles.status = 'aktif'. Tidak perlu menyentuh auth.users:
+    // project ini sudah punya mailer_autoconfirm=true → email auto-konfirmasi
+    // saat signup, jadi anggota langsung bisa login begitu di-approve.
     const { error: e1 } = await sb.from("profiles").update({ status: "aktif" }).eq("id", id);
     if (e1) throw e1;
-    // V3.60.29: konfirmasi email di auth.users supaya anggota bisa login setelah disetujui.
-    // Non-fatal: jika RPC admin_confirm_email belum terpasang, status tetap aktif.
-    try { const { error: ec } = await sb.rpc("admin_confirm_email", { p_uid: id });
-          if (ec) console.warn("admin_confirm_email:", ec.message); }
-    catch(_e){ console.warn("admin_confirm_email rpc lewat:", _e); }
+
+    // Tambahkan ke tabel anggota koperasi
     if (u.anggota_id){
       const { error: e2 } = await sb.from("anggota").upsert({
         id: u.anggota_id, nama: u.nama || "", unit: u.pekerjaan || "PLN UP3 Banyuwangi",
@@ -5817,7 +5837,8 @@ async function approveUser(id){
       }, { onConflict: "id" });
       if (e2) throw e2;
     }
-    toast("Anggota disetujui & ditambahkan ke keanggotaan koperasi.","success");
+
+    toast("Anggota disetujui & ditambahkan ke keanggotaan koperasi. Email sudah terverifikasi otomatis — anggota dapat login.","success");
     await loadUsers(); await loadAnggota(); renderPage("admin");
   } catch(err){ toast("Gagal setujui: "+(err.message||err),"error"); }
 }
