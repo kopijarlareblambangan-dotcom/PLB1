@@ -740,14 +740,14 @@ input,textarea,select,[contenteditable],#cmdkIn{ -webkit-user-select:text; -moz-
     </div>
     <nav class="main" id="mainNav" aria-label="Menu utama">
       <a href="#" data-page="beranda" class="active">Beranda</a>
-      <a href="#" data-page="anggota" data-role="anggota,pengurus,pengawas,bendahara,manager,sekretaris,admin">Anggota</a>
-      <a href="#" data-page="profilsaya" data-role="anggota,pengurus,pengawas,bendahara,manager,sekretaris,admin">Profil Saya</a>
+      <a href="#" data-page="anggota" data-role="anggota,pengurus,pengawas,bendahara,manager,sekretaris,admin,admin_toko">Anggota</a>
+      <a href="#" data-page="profilsaya" data-role="anggota,pengurus,pengawas,bendahara,manager,sekretaris,admin,admin_toko">Profil Saya</a>
       <a href="#" data-page="belanja" data-role="anggota,pengurus,pengawas,bendahara,manager,sekretaris,admin,admin_toko">Belanja <span id="navBelanjaBadge" class="nav-badge" style="display:none">0</span></a>
       <a href="#" data-page="input" data-role="bendahara,sekretaris,manager,admin">Input Laporan</a>
       <a href="#" data-page="uploadbukubesar" data-role="bendahara,manager,admin">Upload Buku Besar</a>
       <a href="#" data-page="evaluasibb" data-role="pengawas,bendahara,manager,admin">Evaluasi Buku Besar</a>
-      <a href="#" data-page="blanko" data-role="anggota,pengurus,pengawas,bendahara,manager,sekretaris,admin">Blanko Pinjaman</a>
-      <a href="#" data-page="sisaangsuran" data-role="anggota,pengurus,pengawas,bendahara,manager,sekretaris,admin">Sisa Angsuran</a>
+      <a href="#" data-page="blanko" data-role="anggota,pengurus,pengawas,bendahara,manager,sekretaris,admin,admin_toko">Blanko Pinjaman</a>
+      <a href="#" data-page="sisaangsuran" data-role="anggota,pengurus,pengawas,bendahara,manager,sekretaris,admin,admin_toko">Sisa Angsuran</a>
       <a href="#" data-page="chatanggota" data-role="admin,pengurus,bendahara,manager">Chat Anggota <span id="navChatBadge" class="nav-badge" style="display:none">0</span></a>
       <a href="#" data-page="admin" data-role="admin">Admin</a>
     </nav>
@@ -770,7 +770,7 @@ input,textarea,select,[contenteditable],#cmdkIn{ -webkit-user-select:text; -moz-
     <a href="#" data-page="visi">Visi &amp; Misi</a>
     <a href="#" data-page="struktur">Pengurus</a>
     <a href="#" data-page="usaha">Usaha</a>
-    <a href="#" data-page="laporan" data-role="anggota,pengurus,pengawas,bendahara,manager,sekretaris,admin">Laporan</a>
+    <a href="#" data-page="laporan" data-role="anggota,pengurus,pengawas,bendahara,manager,sekretaris,admin,admin_toko">Laporan</a>
     <a href="#" data-page="kegiatan">Kegiatan</a>
   </aside>
   <main id="pages"></main>
@@ -1483,19 +1483,29 @@ async function signup(){
     return;
   }
   try {
+    // PENTING: JANGAN taruh foto/tanda_tangan base64 di user_metadata (options.data).
+    // Data tsb ikut ke JWT access_token → JWT jadi puluhan KB → Authorization header
+    // di setiap request authenticated (fetch profile, dll) > 60KB → HTTP/2 reject
+    // stream → profile fetch gagal → app tampilkan "Akun tidak ditemukan".
+    // Foto & tanda tangan disimpan langsung di tabel profiles setelah signUp sukses.
+    const usedFoto = signupFotoData;
+    const usedSig = signupSigData || null;
     const { data, error } = await sb.auth.signUp({
       email, password: pass,
-      options: { data: { nama: nama, role: "anggota", alamat: alamat, no_hp: no_hp, foto: signupFotoData,
-                         ktp: ktp, tempat_lahir: tempatLahir, tgl_lahir: tglLahir, pekerjaan: pekerjaan,
-                         tanda_tangan: signupSigData || null } }
+      options: { data: { nama: nama, role: "anggota", alamat: alamat, no_hp: no_hp,
+                         ktp: ktp, tempat_lahir: tempatLahir, tgl_lahir: tglLahir, pekerjaan: pekerjaan } }
     });
     if (error) throw error;
-    const usedFoto = signupFotoData; signupFotoData = null; signupSigData = null;
+    signupFotoData = null; signupSigData = null;
     if (data.user && !data.session){
       $("loginError").style.color = "var(--success)";
       $("loginError").textContent = "Pendaftaran berhasil! Cek email Anda untuk verifikasi, lalu masuk. Setelah masuk, minta admin menetapkan peran Anda.";
       toast("Cek email untuk verifikasi akun.", "success");
     } else if (data.session){
+      // Simpan foto & tanda tangan ke tabel profiles (BUKAN user_metadata)
+      try {
+        await sb.from("profiles").update({ foto: usedFoto, tanda_tangan: usedSig }).eq("id", data.user.id);
+      } catch(e){ console.warn("Gagal update foto/tanda_tangan ke profiles:", e.message); }
       const { data: prof } = await sb.from("profiles").select("*").eq("id", data.user.id).single();
       currentUser = profToUser(prof, { id: data.user.id, email, nama, alamat, no_hp, foto: usedFoto });
       postLogin();
@@ -1525,10 +1535,15 @@ async function login(){
       const { data, error } = await sb.auth.signInWithPassword({ email, password: pass });
       if (error) throw error;
       // fetch profile
-      const { data: prof } = await sb.from("profiles").select("*").eq("id", data.user.id).single();
+      const { data: prof, error: pfe } = await sb.from("profiles").select("*").eq("id", data.user.id).single();
       if (!prof){
         await sb.auth.signOut();
-        $("loginError").textContent = "Akun Anda tidak ditemukan dalam sistem (mungkin telah dihapus oleh admin). Hubungi admin.";
+        // Kasus paling umum: profile fetch gagal karena JWT bloat (foto base64 di
+        // user_metadata → header >60KB → HTTP/2 reject). Bukan berarti profile hilang.
+        const hint = (pfe && /fetch|network|failed|load/i.test(String(pfe.message||"")))
+          ? " Kemungkinan JWT akun Anda membengkak (foto base64 di user_metadata). Mintalah Admin menjalankan cleanup_jwt_bloat.sql di Supabase SQL Editor — setelah itu JWT mengecil dan login akan berhasil."
+          : " Akun Anda tidak ditemukan dalam sistem (mungkin telah dihapus oleh admin). Hubungi admin.";
+        $("loginError").textContent = "Gagal memuat profil setelah login." + hint;
         return;
       }
       currentUser = profToUser(prof, { id: data.user.id, email });
@@ -5866,9 +5881,9 @@ async function deleteUser(id){
       if (u && u.anggota_id){ await sb.from("anggota").delete().eq("id", u.anggota_id); }
       const { error: pe } = await sb.from("profiles").delete().eq("id", id);
       if (pe) throw pe;
-      toast("Anggota dihapus. (Jalankan migration v6 agar akun login juga terhapus sepenuhnya.)","info");
+      toast("Profil & data anggota dihapus. ⚠ Akun login (auth.users) masih tersisa — jalankan cleanup_orphan_auth_users.sql di Supabase SQL Editor agar terhapus sepenuhnya & tombol Hapus berikutnya bersih total.","info",12000);
     } else {
-      toast("Anggota sistem dihapus sepenuhnya.","success");
+      toast("Anggota sistem dihapus sepenuhnya (profile + anggota + akun login).","success");
     }
     await loadUsers(); await loadAnggota(); renderPage("admin");
   } catch(err){ toast("Gagal hapus: "+(err.message||err),"error"); }
