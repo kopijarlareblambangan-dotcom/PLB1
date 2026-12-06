@@ -4853,6 +4853,10 @@ function pageEvaluasiBB(){
   if (!currentUser || !["pengawas","bendahara","manager","admin"].includes(currentUser.role)){
     return pageGate("Evaluasi Buku Besar", "Halaman ini khusus untuk Pengawas, Bendahara, Manager &amp; Admin.");
   }
+  /* backfill jurnal BB untuk order selesai yg belum tercatat (fire-and-forget, re-render jika ada yg di-post) */
+  if(typeof belanjaBackfillJurnal==="function"){
+    belanjaBackfillJurnal().then(function(n){ if(n>0){ toast(n+" transaksi belanja disinkron ke Buku Besar","success"); renderPage("bukubesar"); } }).catch(function(){});
+  }
   const years=bbYearsListFull();
   if(!years.includes(String(evalBBTahun))) evalBBTahun=Number(years[0]);
   const agg=computeBBAggregate(evalBBBulan, evalBBTahun);
@@ -8154,6 +8158,19 @@ async function belanjaPostJurnal(o){
   for(var j=0;j<rows.length;j++){ arr.push(rows[j]); }
   localStorage.setItem("demo_buku_besar",JSON.stringify(arr));
   return nb;
+}
+/* V3.62: backfill — pastikan semua order 'selesai' punya jurnal BB (sync otomatis saat Evaluasi dibuka).
+   Idempoten: skip order yg sudah punya jurnal_id. Mengembalikan jumlah baris BB yg di-post. */
+async function belanjaBackfillJurnal(){
+  var orders=belanjaOrders();
+  var need=orders.filter(function(o){return o.status==="selesai" && !o.jurnal_id;});
+  if(!need.length) return 0;
+  var n=0;
+  for(var i=0;i<need.length;i++){
+    try{ var jid=await belanjaPostJurnal(need[i]); if(jid){ need[i].jurnal_id=jid; n++; } }catch(e){}
+  }
+  if(n>0){ belanjaOrdersSave(orders); }
+  return n;
 }
 function belanjaAdminProduk(){
   var produk=belanjaProduk();
