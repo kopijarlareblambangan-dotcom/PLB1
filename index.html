@@ -8394,9 +8394,9 @@ async function belanjaPOSSelesai(){
   var items=cart.map(function(it){var p=belanjaProdukById(it.id);return {id:it.id,nama:it.nama,harga:it.harga,harga_akhir:it.harga,hpp:Number(p&&p.hpp)||0,qty:it.qty,subtotal:it.subtotal};});
   // kurangi stok toko + catat kartu stok (mencatat kasir yg melakukan transaksi)
   for(var i=0;i<cart.length;i++){ var it=cart[i]; var p=belanjaProdukById(it.id); if(!p) continue; var ns=Math.max(0,(Number(p.stok)||0)-it.qty); var np=Object.assign({},p,{stok:ns}); await belanjaStokPersist(np); belanjaKartuStokAdd(p.id,p.nama,"jual",0,it.qty,ns,oid,"Penjualan POS oleh "+kasir); }
-  var order={id:oid,tgl:now,items:items,total:tot,hemat:0,metode:"POS-Kasir",status:"selesai",anggota_id:kasirId,anggota_nama:"Pelanggan Counter",kasir:kasir,kasir_id:kasirId,catatan:"Penjualan langsung counter oleh "+kasir,tipe:"pos",bayar:b,kembalian:b-tot,jurnal_id:null};
+  var order={id:oid,tgl:now,items:items,total:tot,hemat:0,metode:"POS-Kasir",status:"selesai",anggota_id:kasirId,anggota_nama:"Pelanggan Counter",kasir:kasir,kasir_id:kasirId,catatan:"Penjualan langsung counter oleh "+kasir+" | Bayar "+b+" | Kembali "+(b-tot),tipe:"pos",bayar:b,kembalian:b-tot,jurnal_id:null};
   var ords=belanjaOrders(); ords.unshift(order); belanjaOrdersSave(ords);
-  if(IS_LIVE&&sb){ try{ var _pir=await belanjaLiveWrite("belanja_orders",{id:oid,anggota_id:kasirId,anggota_nama:"Pelanggan Counter",items:items,total:tot,hemat:0,metode:"POS-Kasir",status:"selesai",tipe:"pos",bayar:b,kembalian:b-tot,catatan:"Penjualan langsung counter oleh "+kasir,kasir:kasir,kasir_id:kasirId,jurnal_id:null,created_by:currentUser.id},null); if(_pir&&_pir.error) console.warn("POS insert:",_pir.error.message); }catch(e){ console.warn("POS insert:",e.message); }
+  if(IS_LIVE&&sb){ try{ var _pir=await belanjaLiveWrite("belanja_orders",{id:oid,anggota_id:kasirId,anggota_nama:"Pelanggan Counter",items:items,total:tot,hemat:0,metode:"POS-Kasir",status:"selesai",tipe:"pos",bayar:b,kembalian:b-tot,catatan:"Penjualan langsung counter oleh "+kasir+" | Bayar "+b+" | Kembali "+(b-tot),kasir:kasir,kasir_id:kasirId,jurnal_id:null,created_by:currentUser.id},null); if(_pir&&_pir.error) console.warn("POS insert:",_pir.error.message); }catch(e){ console.warn("POS insert:",e.message); }
     try{ await syncFromSupabase(true); }catch(e){} /* refresh cache LIVE: laporan & stok langsung reflect */ }
   /* Opsi 2: posting jurnal Buku Besar — Dr Kas/Cr Pendapatan + Dr HPP/Cr Persediaan */
   try{ var jid=await belanjaPostJurnal(order); if(jid){ order.jurnal_id=jid; var _ao=belanjaOrders(); var _ai=_ao.findIndex(function(x){return x.id===oid;}); if(_ai>=0){ _ao[_ai].jurnal_id=jid; belanjaOrdersSave(_ao); } if(IS_LIVE&&sb){ try{ await sb.from("belanja_orders").update({jurnal_id:jid}).eq("id",oid); }catch(e){} } } }catch(e){ console.warn("POS jurnal:",e.message); }
@@ -8414,10 +8414,14 @@ function belanjaStrukHTML(o){
 function belanjaCetakStruk(oid){
   var o=belanjaOrders().find(function(x){return x.id===oid;});
   if(!o){ toast("Struk tidak ditemukan","error"); return; }
-  var sr=belanjaStrukHTML({oid:o.id,now:o.tgl||o.created_at,kasir:o.kasir||o.anggota_nama,items:o.items||[],tot:Number(o.total)||0,b:Number(o.bayar)||Number(o.total)||0,jurnal:o.jurnal_id});
+  var _ksr=o.kasir||"",_bayar=Number(o.bayar)||0;
+  if(o.catatan){var _c=String(o.catatan);if(!_ksr){var _km=_c.match(/oleh\s+(.+?)(\s*\||$)/);if(_km)_ksr=_km[1].trim();}if(!_bayar){var _bm=_c.match(/Bayar\s+(\d+)/);if(_bm)_bayar=Number(_bm[1]);}}
+  if(!_ksr)_ksr=o.anggota_nama||"";
+  if(!_bayar)_bayar=Number(o.total)||0;
+  var sr=belanjaStrukHTML({oid:o.id,now:o.tgl||o.created_at,kasir:_ksr,items:o.items||[],tot:Number(o.total)||0,b:_bayar,jurnal:o.jurnal_id});
   var w=window.open("","_blank","width=380,height=600,left="+Math.round((screen.width-380)/2)+",top="+Math.round((screen.height-600)/2));
-  if(!w){ toast("Popup diblokir browser. Izinkan popup utk cetak struk.","error"); belanjaModal("Struk "+o.id,sr,'<button class="btn btn-primary" onclick="belanjaModalClose()">Tutup</button>'); return; }
-  w.document.write('<html><head><title>Struk '+o.id+'</title><style>@media print{body{margin:0}button{display:none}}</style></head><body style="font-family:monospace;font-size:12px;margin:8px">'+sr+'<div style="text-align:center;margin-top:10px"><button onclick="window.print()" style="font-size:14px;padding:8px 16px">🖨 Cetak Sekarang</button></div></body></html>');
+  if(!w){ toast("Popup diblokir browser. Izinkan popup utk cetak struk.","error"); belanjaModal("Struk Penjualan "+o.id,sr,'<button class="btn btn-primary" onclick="belanjaModalClose()">Tutup</button>'); return; }
+  w.document.write('<html><head><title>Struk Penjualan '+o.id+'</title><style>@media print{body{margin:0}button{display:none}}</style></head><body style="font-family:monospace;font-size:12px;margin:8px">'+sr+'<div style="text-align:center;margin-top:10px"><button onclick="window.print()" style="font-size:14px;padding:8px 16px">🖨 Cetak Sekarang</button></div></body></html>');
   w.document.close(); w.focus(); setTimeout(function(){ try{ w.print(); }catch(e){} }, 350);
 }
 
