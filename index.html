@@ -8029,7 +8029,7 @@ async function belanjaPostJurnal(o){
   if(totalHpp>0){ rows.push(Object.assign({},base,{kp:kpHpp,akun:_bbAkunNama(kpHpp),debet:totalHpp,kredit:0})); rows.push(Object.assign({},base,{kp:kpPersediaan,akun:_bbAkunNama(kpPersediaan),debet:0,kredit:totalHpp})); }
   if (IS_LIVE && sb){
     try{
-      for(var i=0;i<rows.length;i++){ var r=rows[i]; r.created_by=currentUser.id; var {error}=await sb.from("buku_besar").insert(r); if(error) throw error; }
+      for(var i=0;i<rows.length;i++){ var r=rows[i]; r.created_by=currentUser.id; var w=await belanjaLiveWrite("buku_besar",r,null); if(w&&w.error) throw w.error; }
       return nb;
     }catch(e){ toast("Gagal posting jurnal Buku Besar: "+(e.message||e),"error"); return null; }
   }
@@ -8108,6 +8108,21 @@ function belanjaProdukForm(id){
   document.getElementById("belanjaProdukModal").classList.add("show");
 }
 function belanjaProdukClose(){ var m=document.getElementById("belanjaProdukModal"); if(m) m.classList.remove("show"); }
+async function belanjaLiveWrite(table,row,id){
+  /* Resilient Supabase write: jika skema cache belum punya suatu kolom (mis. 'hpp','tipe','bayar'),
+     hapus kolom tsb dari payload lalu retry. Berguna saat tabel Supabase user belum di-migrate. */
+  if(!(IS_LIVE&&sb)) return {error:{message:"not live"}};
+  var cur=Object.assign({},row), stripped=[];
+  for(var attempt=0;attempt<8;attempt++){
+    var op = id ? sb.from(table).update(cur).eq("id",id) : sb.from(table).insert(cur);
+    var r=await op, error=r&&r.error;
+    if(!error){ if(stripped.length) toast("Skema Supabase '"+table+"' belum punya kolom: "+stripped.join(", ")+". Data tetap tersimpan, tapi jalankan SQL ALTER TABLE "+table+" ADD COLUMN <kolom> agar fitur tersimpan penuh ke server.","info",9000); return {error:null}; }
+    var mm=String(error.message||"").match(/Could not find the ['"]?([\w_]+)['"]? column/i);
+    if(mm && cur[mm[1]]!==undefined){ stripped.push(mm[1]); delete cur[mm[1]]; continue; }
+    return {error:error};
+  }
+  return {error:{message:"Gagal setelah retry (kolom hilang)"}};
+}
 async function belanjaProdukSaveForm(){
   var id=document.getElementById("belanjaProdukId").value;
   var nama=document.getElementById("belanjaProdukNama").value.trim();
@@ -8129,13 +8144,13 @@ async function belanjaProdukSaveForm(){
       var ex=liveBelanjaProduk.find(function(x){return x.id===id;});
       var fotoFinal=fotoBaru||(ex&&ex.foto_url)||null;
       if(fotoFinal) row.foto_url=fotoFinal; else row.foto_url=null;
-      var {error}=await sb.from("belanja_produk").update(row).eq("id",id);
+      var {error}=await belanjaLiveWrite("belanja_produk",row,id);
       if(error){ toast("Gagal simpan: "+error.message,"error"); return; }
     }else{
       var nid="P"+String(belanjaProduk().length+1).padStart(2,"0");
       row.id=nid; row.created_by=currentUser.id;
       if(fotoBaru) row.foto_url=fotoBaru;
-      var {error:e2}=await sb.from("belanja_produk").insert(row);
+      var {error:e2}=await belanjaLiveWrite("belanja_produk",row,null);
       if(e2){ toast("Gagal tambah: "+e2.message,"error"); return; }
     }
     belanjaProdukClose(); toast("Produk disimpan","success");
@@ -8211,7 +8226,7 @@ function belanjaSupplierSave(a){ try{ localStorage.setItem("kp_belanja_supplier"
 function belanjaProdukById(id){ return belanjaProduk().find(function(p){return p.id===id;}); }
 function belanjaStokStatus(p){ var s=Number(p.stok)||0,m=Number(p.min_stok)||5; if(s<=0) return {kode:"habis",label:"Habis",cls:"#dc2626"}; if(s<=m) return {kode:"menipis",label:"Menipis",cls:"#f59e0b"}; return {kode:"aman",label:"Aman",cls:"#16a766"}; }
 async function belanjaStokPersist(produk){
-  if(IS_LIVE && sb){ try{ await sb.from("belanja_produk").update({stok:Number(produk.stok)||0,hpp:Number(produk.hpp)||0}).eq("id",produk.id); }catch(e){ console.warn("stok persist:",e.message); } }
+  if(IS_LIVE && sb){ try{ var _spr=await belanjaLiveWrite("belanja_produk",{stok:Number(produk.stok)||0,hpp:Number(produk.hpp)||0},produk.id); if(_spr&&_spr.error) console.warn("stok persist:",_spr.error.message); }catch(e){ console.warn("stok persist:",e.message); } }
   var all=belanjaProduk(); var i=all.findIndex(function(x){return x.id===produk.id;});
   if(i>=0){ all[i]=produk; } else { all.push(produk); } belanjaProdukSave(all);
 }
@@ -8381,7 +8396,7 @@ async function belanjaPOSSelesai(){
   for(var i=0;i<cart.length;i++){ var it=cart[i]; var p=belanjaProdukById(it.id); if(!p) continue; var ns=Math.max(0,(Number(p.stok)||0)-it.qty); var np=Object.assign({},p,{stok:ns}); await belanjaStokPersist(np); belanjaKartuStokAdd(p.id,p.nama,"jual",0,it.qty,ns,oid,"Penjualan POS oleh "+kasir); }
   var order={id:oid,tgl:now,items:items,total:tot,hemat:0,metode:"POS-Kasir",status:"selesai",anggota_id:kasirId,anggota_nama:"Pelanggan Counter",kasir:kasir,kasir_id:kasirId,catatan:"Penjualan langsung counter oleh "+kasir,tipe:"pos",bayar:b,kembalian:b-tot,jurnal_id:null};
   var ords=belanjaOrders(); ords.unshift(order); belanjaOrdersSave(ords);
-  if(IS_LIVE&&sb){ try{ await sb.from("belanja_orders").insert({id:oid,anggota_id:kasirId,anggota_nama:"Pelanggan Counter",items:items,total:tot,hemat:0,metode:"POS-Kasir",status:"selesai",catatan:"Penjualan langsung counter oleh "+kasir,created_by:currentUser.id}); }catch(e){ console.warn("POS insert:",e.message); }
+  if(IS_LIVE&&sb){ try{ var _pir=await belanjaLiveWrite("belanja_orders",{id:oid,anggota_id:kasirId,anggota_nama:"Pelanggan Counter",items:items,total:tot,hemat:0,metode:"POS-Kasir",status:"selesai",tipe:"pos",bayar:b,kembalian:b-tot,catatan:"Penjualan langsung counter oleh "+kasir,kasir:kasir,kasir_id:kasirId,jurnal_id:null,created_by:currentUser.id},null); if(_pir&&_pir.error) console.warn("POS insert:",_pir.error.message); }catch(e){ console.warn("POS insert:",e.message); }
     try{ await syncFromSupabase(true); }catch(e){} /* refresh cache LIVE: laporan & stok langsung reflect */ }
   /* Opsi 2: posting jurnal Buku Besar — Dr Kas/Cr Pendapatan + Dr HPP/Cr Persediaan */
   try{ var jid=await belanjaPostJurnal(order); if(jid){ order.jurnal_id=jid; var _ao=belanjaOrders(); var _ai=_ao.findIndex(function(x){return x.id===oid;}); if(_ai>=0){ _ao[_ai].jurnal_id=jid; belanjaOrdersSave(_ao); } if(IS_LIVE&&sb){ try{ await sb.from("belanja_orders").update({jurnal_id:jid}).eq("id",oid); }catch(e){} } } }catch(e){ console.warn("POS jurnal:",e.message); }
