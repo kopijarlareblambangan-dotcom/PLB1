@@ -8052,7 +8052,7 @@ function belanjaEnsureProdukModal(){
     +'<div style="display:grid;grid-template-columns:1fr 80px;gap:10px"><div><label class="b-label">Nama Produk</label><input id="belanjaProdukNama" class="b-input" style="margin-bottom:8px"></div><div><label class="b-label">Emoji</label><input id="belanjaProdukEmoji" class="b-input" style="margin-bottom:8px;text-align:center"></div></div>'
     +'<label class="b-label">Deskripsi singkat</label><input id="belanjaProdukDesc" class="b-input" style="margin-bottom:12px" placeholder="mis. pulen & wangi">'
     +'<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px"><div><label class="b-label">Kategori</label><select id="belanjaProdukJenis" class="b-input" style="margin-bottom:8px">'+BELANJA_KATEGORI.map(function(k){return '<option>'+k+'</option>';}).join("")+'</select></div><div><label class="b-label">Satuan</label><input id="belanjaProdukSatuan" class="b-input" style="margin-bottom:8px"></div><div><label class="b-label">Stok</label><input id="belanjaProdukStok" type="number" class="b-input" style="margin-bottom:8px"></div></div>'
-    +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label class="b-label">Harga (Rp)</label><input id="belanjaProdukHarga" type="number" class="b-input" style="margin-bottom:8px"></div><div><label class="b-label">Diskon (%)</label><input id="belanjaProdukDiskon" type="number" min="0" max="90" class="b-input" style="margin-bottom:8px" value="0"></div></div>'
+    +'<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px"><div><label class="b-label">Harga (Rp)</label><input id="belanjaProdukHarga" type="number" class="b-input" style="margin-bottom:8px"></div><div><label class="b-label">HPP (Rp)</label><input id="belanjaProdukHpp" type="number" min="0" class="b-input" style="margin-bottom:8px" placeholder="0"></div><div><label class="b-label">Diskon (%)</label><input id="belanjaProdukDiskon" type="number" min="0" max="90" class="b-input" style="margin-bottom:8px" value="0"></div></div>'+'<p class="b-help" style="margin:-4px 0 10px">HPP = Harga Pokok Pembelian (modal beli). Dipakai hitung keuntungan &amp; nilai stok.</p>'
     +'<div style="display:flex;gap:16px;margin-bottom:14px"><label class="b-check"><input type="checkbox" id="belanjaProdukPromo"> <span>🏷️ Tandai Promo</span></label><label class="b-check"><input type="checkbox" id="belanjaProdukTerlaris"> <span>⭐ Tandai Terlaris</span></label></div>'
     +'<button class="btn btn-primary" style="width:100%" onclick="belanjaProdukSaveForm()">Simpan Produk</button>'
     +'</div></div>';
@@ -8091,7 +8091,7 @@ function belanjaProdukForm(id){
   window._belanjaFotoTmp=null;
   var g=function(eid,val){ var el=document.getElementById(eid); if(el) el.value=val==null?"":val; };
   g("belanjaProdukId", p?p.id:""); g("belanjaProdukNama", p?p.nama:""); g("belanjaProdukJenis", p?p.kategori:"Sembako");
-  g("belanjaProdukHarga", p?p.harga:""); g("belanjaProdukStok", p?p.stok:""); g("belanjaProdukSatuan", p?p.satuan:"pcs"); g("belanjaProdukEmoji", p?p.emoji:"📦");
+  g("belanjaProdukHarga", p?p.harga:""); g("belanjaProdukHpp", p?(p.hpp||""):""); g("belanjaProdukStok", p?p.stok:""); g("belanjaProdukSatuan", p?p.satuan:"pcs"); g("belanjaProdukEmoji", p?p.emoji:"📦");
   g("belanjaProdukDesc", p?p.desc:""); g("belanjaProdukDiskon", p?(p.diskon||0):0);
   document.getElementById("belanjaProdukPromo").checked = !!(p&&p.promo);
   document.getElementById("belanjaProdukTerlaris").checked = !!(p&&p.terlaris);
@@ -8104,7 +8104,7 @@ async function belanjaProdukSaveForm(){
   var id=document.getElementById("belanjaProdukId").value;
   var nama=document.getElementById("belanjaProdukNama").value.trim();
   var kategori=document.getElementById("belanjaProdukJenis").value;
-  var harga=Number(document.getElementById("belanjaProdukHarga").value)||0;
+  var harga=Number(document.getElementById("belanjaProdukHarga").value)||0; var hpp=Math.max(0,Number(document.getElementById("belanjaProdukHpp").value)||0);
   var stok=Number(document.getElementById("belanjaProdukStok").value)||0;
   var satuan=document.getElementById("belanjaProdukSatuan").value.trim()||"pcs";
   var emoji=document.getElementById("belanjaProdukEmoji").value.trim()||"📦";
@@ -8116,7 +8116,7 @@ async function belanjaProdukSaveForm(){
   if(!nama){ toast("Nama produk wajib diisi","info"); return; }
   if(harga<=0){ toast("Harga harus > 0","info"); return; }
   if (IS_LIVE && sb){
-    var row={nama:nama,kategori:kategori,harga:harga,stok:stok,satuan:satuan,emoji:emoji,deskripsi:desc,diskon:diskon,promo:promo,terlaris:terlaris};
+    var row={nama:nama,kategori:kategori,harga:harga,hpp:hpp,stok:stok,satuan:satuan,emoji:emoji,deskripsi:desc,diskon:diskon,promo:promo,terlaris:terlaris};
     if(id){
       var ex=liveBelanjaProduk.find(function(x){return x.id===id;});
       var fotoFinal=fotoBaru||(ex&&ex.foto_url)||null;
@@ -8137,10 +8137,10 @@ async function belanjaProdukSaveForm(){
   var produk=belanjaProduk();
   if(id){
     var p=produk.filter(function(x){return x.id===id;})[0];
-    if(p){ var fotoFinal2=fotoBaru||(p.foto||null); Object.assign(p,{nama:nama,kategori:kategori,harga:harga,stok:stok,satuan:satuan,emoji:emoji,desc:desc,diskon:diskon,promo:promo,terlaris:terlaris,foto:fotoFinal2}); }
+    if(p){ var fotoFinal2=fotoBaru||(p.foto||null); Object.assign(p,{nama:nama,kategori:kategori,harga:harga,hpp:hpp,stok:stok,satuan:satuan,emoji:emoji,desc:desc,diskon:diskon,promo:promo,terlaris:terlaris,foto:fotoFinal2}); }
   }else{
     var nid2="P"+String(produk.length+1).padStart(2,"0"); while(produk.filter(function(x){return x.id===nid2;}).length) nid2="P"+Math.random().toString(36).slice(2,5).toUpperCase();
-    produk.push({id:nid2,nama:nama,kategori:kategori,harga:harga,stok:stok,satuan:satuan,emoji:emoji,desc:desc,diskon:diskon,promo:promo,terlaris:terlaris,foto:fotoBaru});
+    produk.push({id:nid2,nama:nama,kategori:kategori,harga:harga,hpp:hpp,stok:stok,satuan:satuan,emoji:emoji,desc:desc,diskon:diskon,promo:promo,terlaris:terlaris,foto:fotoBaru});
   }
   belanjaProdukSave(produk); belanjaProdukClose();
   toast("Produk disimpan","success"); renderPage("belanja");
@@ -8173,8 +8173,9 @@ function belanjaNormItem(it){ var p=it.p||{}; return {id:it.id||p.id||"",nama:it
 /* ---------- modal helper ringan ---------- */
 function belanjaModal(title, bodyHTML, footerHTML){
   var m=document.getElementById("belanjaEliteModal");
-  if(!m){ m=document.createElement("div"); m.id="belanjaEliteModal"; m.className="modal";
-    m.innerHTML='<div class="modal-card" style="max-width:560px"><div style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--border)"><h3 style="margin:0;font-size:15px" id="belanjaEliteTitle"></h3><button onclick="belanjaModalClose()" style="background:none;border:none;font-size:22px;cursor:pointer;color:var(--muted);line-height:1">×</button></div><div id="belanjaEliteBody" style="padding:16px;max-height:62vh;overflow:auto"></div><div id="belanjaEliteFoot" style="padding:12px 16px;border-top:1px solid var(--border);text-align:right"></div></div>';
+  if(!m){ m=document.createElement("div"); m.id="belanjaEliteModal"; m.className="modal-overlay";
+    m.innerHTML='<div class="modal" style="max-width:560px"><div class="modal-header"><h3 id="belanjaEliteTitle"></h3><button class="modal-close" onclick="belanjaModalClose()">&times;</button></div><div class="modal-body" id="belanjaEliteBody" style="max-height:62vh;overflow:auto"></div><div class="modal-footer" id="belanjaEliteFoot"></div></div>';
+    m.addEventListener("click", function(e){ if(e.target===m) belanjaModalClose(); });
     document.body.appendChild(m); }
   document.getElementById("belanjaEliteTitle").textContent=title;
   document.getElementById("belanjaEliteBody").innerHTML=bodyHTML;
@@ -8389,7 +8390,7 @@ function belanjaCetakStruk(oid){
   var o=belanjaOrders().find(function(x){return x.id===oid;});
   if(!o){ toast("Struk tidak ditemukan","error"); return; }
   var sr=belanjaStrukHTML({oid:o.id,now:o.tgl||o.created_at,kasir:o.kasir||o.anggota_nama,items:o.items||[],tot:Number(o.total)||0,b:Number(o.bayar)||Number(o.total)||0});
-  var w=window.open("","_blank","width=380,height=600");
+  var w=window.open("","_blank","width=380,height=600,left="+Math.round((screen.width-380)/2)+",top="+Math.round((screen.height-600)/2));
   if(!w){ toast("Popup diblokir browser. Izinkan popup utk cetak struk.","error"); belanjaModal("Struk "+o.id,sr,'<button class="btn btn-primary" onclick="belanjaModalClose()">Tutup</button>'); return; }
   w.document.write('<html><head><title>Struk '+o.id+'</title><style>@media print{body{margin:0}button{display:none}}</style></head><body style="font-family:monospace;font-size:12px;margin:8px">'+sr+'<div style="text-align:center;margin-top:10px"><button onclick="window.print()" style="font-size:14px;padding:8px 16px">🖨 Cetak Sekarang</button></div></body></html>');
   w.document.close(); w.focus(); setTimeout(function(){ try{ w.print(); }catch(e){} }, 350);
