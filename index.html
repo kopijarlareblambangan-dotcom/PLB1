@@ -4853,10 +4853,6 @@ function pageEvaluasiBB(){
   if (!currentUser || !["pengawas","bendahara","manager","admin"].includes(currentUser.role)){
     return pageGate("Evaluasi Buku Besar", "Halaman ini khusus untuk Pengawas, Bendahara, Manager &amp; Admin.");
   }
-  /* backfill jurnal BB untuk order selesai yg belum tercatat (fire-and-forget, re-render jika ada yg di-post) */
-  if(typeof belanjaBackfillJurnal==="function"){
-    belanjaBackfillJurnal().then(function(n){ if(n>0){ toast(n+" transaksi belanja disinkron ke Buku Besar","success"); renderPage("bukubesar"); } }).catch(function(){});
-  }
   const years=bbYearsListFull();
   if(!years.includes(String(evalBBTahun))) evalBBTahun=Number(years[0]);
   const agg=computeBBAggregate(evalBBBulan, evalBBTahun);
@@ -8094,7 +8090,9 @@ function belanjaAdminHistori(){
   var orders=belanjaOrders().filter(function(o){return o.status==="selesai"||o.status==="dibatalkan";});
   if(!orders.length) return '<div class="card"><div class="belanja-empty"><div class="ee-emoji">📜</div>Belum ada pesanan selesai/dibatalkan.</div></div>';
   var totSelesai=orders.filter(function(o){return o.status==="selesai";}).reduce(function(s,o){return s+o.total;},0);
-  return '<div class="card"><div class="bs-head"><h3>📜 Histori Belanja</h3><span class="bs-sub">Selesai/Dibatalkan · Total selesai: '+fmtIDR(totSelesai)+'</span></div>'+orders.map(belanjaAdminOrderRowHTML).join("")+'</div>';
+  var noJurnal=orders.filter(function(o){return o.status==="selesai"&&!o.jurnal_id;}).length;
+  var syncBtn = noJurnal>0 ? ' <button class="btn btn-sm btn-primary" onclick="belanjaSyncBB(this)">🔄 Sinkronkan ke Buku Besar ('+noJurnal+')</button>' : '';
+  return '<div class="card"><div class="bs-head"><h3>📜 Histori Belanja</h3><span class="bs-sub">Selesai/Dibatalkan · Total selesai: '+fmtIDR(totSelesai)+'</span>'+syncBtn+'</div>'+orders.map(belanjaAdminOrderRowHTML).join("")+'</div>';
 }
 function belanjaAdminOrderRowHTML(o){
   var lbl={menunggu:"Menunggu Konfirmasi",diproses:"Diproses",selesai:"Selesai",dibatalkan:"Dibatalkan"};
@@ -8140,6 +8138,9 @@ async function belanjaPostJurnal(o){
   var kpHpp = "55023"; var kpPersediaan = "10232";
   var tgl=(o.tgl||new Date().toISOString()).slice(0,10);
   var nb="BLJ-"+o.id.replace(/^BLJ-/i,"");
+  /* idempoten: jika baris BB utk order ini sudah ada (ref_order/no_bukti) -> jangan duplikat */
+  var _bbCache = (IS_LIVE && liveBukuBesar && liveBukuBesar.length) ? liveBukuBesar : loadArr("demo_buku_besar");
+  if(_bbCache.some(function(r){ return (r.ref_order && r.ref_order===o.id) || r.no_bukti===nb; })) return nb;
   var ur = o.tipe==="pos" ? ("Penjualan POS "+o.id+" — Kasir "+(o.kasir||o.anggota_nama)) : ("Penjualan Toko "+o.id+" — "+(o.anggota_nama||"-")+" ("+(o.metode||"")+")");
   var base={ ku:"104", kb:"01", tanggal:tgl, no_bukti:nb, uraian:ur, sub:null, ref_anggota:o.anggota_id||null, sumber:"belanja", ref_order:o.id };
   var rows=[
@@ -8159,9 +8160,12 @@ async function belanjaPostJurnal(o){
   localStorage.setItem("demo_buku_besar",JSON.stringify(arr));
   return nb;
 }
-/* V3.62: backfill — pastikan semua order 'selesai' punya jurnal BB (sync otomatis saat Evaluasi dibuka).
-   Idempoten: skip order yg sudah punya jurnal_id. Mengembalikan jumlah baris BB yg di-post. */
+/* V3.63: backfill jurnal BB utk order 'selesai' yg belum punya jurnal_id.
+   - idempoten (belanjaPostJurnal skip jika baris BB sudah ada) -> tidak duplikat meski dijalankan ulang.
+   - persist jurnal_id ke sumber benar: LIVE -> PATCH Supabase + update cache liveBelanjaOrders; DEMO -> localStorage.
+   - dedup baris BB belanja ganda (ref_order+kp+debet+kredit sama -> simpan 1). Dipanggil manual via tombol Sinkronkan. */
 async function belanjaBackfillJurnal(){
+  bbDedupeBelanjaRows();
   var orders=belanjaOrders();
   var need=orders.filter(function(o){return o.status==="selesai" && !o.jurnal_id;});
   if(!need.length) return 0;
@@ -8169,8 +8173,41 @@ async function belanjaBackfillJurnal(){
   for(var i=0;i<need.length;i++){
     try{ var jid=await belanjaPostJurnal(need[i]); if(jid){ need[i].jurnal_id=jid; n++; } }catch(e){}
   }
-  if(n>0){ belanjaOrdersSave(orders); }
+  if(n>0){
+    if(IS_LIVE && sb){
+      for(var k=0;k<need.length;k++){
+        if(need[k].jurnal_id){
+          try{ await sb.from("belanja_orders").update({jurnal_id:need[k].jurnal_id}).eq("id",need[k].id); }catch(e){}
+          var lv=liveBelanjaOrders.find(function(x){return x.id===need[k].id;}); if(lv) lv.jurnal_id=need[k].jurnal_id;
+        }
+      }
+    } else { belanjaOrdersSave(orders); }
+  }
   return n;
+}
+/* dedup baris Buku Besar sumber=belanja yg ganda krn loop backfill lama. LIVE: skip (andalkan idempotensi). */
+function bbDedupeBelanjaRows(){
+  if(IS_LIVE) return;
+  var arr=loadArr("demo_buku_besar"); var seen={}, out=[];
+  for(var i=0;i<arr.length;i++){
+    var r=arr[i];
+    var key=(r.sumber==="belanja"&&r.ref_order)?(r.ref_order+"|"+r.kp+"|"+(r.debet||0)+"|"+(r.kredit||0)):null;
+    if(key){ if(seen[key]) continue; seen[key]=1; }
+    out.push(r);
+  }
+  if(out.length!==arr.length){ localStorage.setItem("demo_buku_besar",JSON.stringify(out)); }
+}
+/* tombol Sinkronkan di Histori Belanja: one-shot, refresh cache LIVE dulu, lalu backfill, lalu re-render. */
+async function belanjaSyncBB(btn){
+  if(btn){ btn.disabled=true; var orig=btn.textContent; btn.textContent="⏳ Menyinkron..."; }
+  try{
+    if(IS_LIVE && sb){ await syncFromSupabase(true); }
+    var n=await belanjaBackfillJurnal();
+    if(IS_LIVE && sb){ await syncFromSupabase(true); }
+    if(n>0) toast(n+" transaksi belanja disinkron ke Buku Besar","success");
+    else toast("Semua transaksi selesai sudah tercatat di Buku Besar","info");
+  }catch(e){ toast("Gagal sinkron: "+(e.message||e),"error"); }
+  renderPage("belanja");
 }
 function belanjaAdminProduk(){
   var produk=belanjaProduk();
