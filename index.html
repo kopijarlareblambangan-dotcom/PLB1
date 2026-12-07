@@ -2329,7 +2329,7 @@ function pageInput(){
           <form onsubmit="submitBukuBesar(event)">
             <div class="form-grid">
               <div class="form-group"><label>Kode Unit (KU)</label><input type="text" name="ku" value="104" required style="max-width:90px"></div>
-              <div class="form-group"><label>Kode Buku (KB)</label><select name="kb" required><option value="01">01 — Kas</option><option value="08">08 — Bank</option></select></div>
+              <div class="form-group"><label>Kode Buku (KB)</label><select name="kb" required><option value="01">01 — Kas</option><option value="04">04 — Bank BSI</option><option value="08">08 — Bank Mandiri</option><option value="69">69 — Memorial</option></select></div>
               <div class="form-group"><label>Tanggal (TGL)</label><input type="date" name="tanggal" required></div>
               <div class="form-group"><label>Nomor Bukti (NB)</label><input type="text" name="no_bukti" placeholder="contoh: D001 / K001" required></div>
               <div class="form-group" style="grid-column:1/-1"><label>Uraian</label><input type="text" name="uraian" placeholder="contoh: SETORAN DARI KAS / PINJ AN ... / SIMJIB B/ JAN 23" required></div>
@@ -3440,6 +3440,7 @@ function renderRiwayatSimpananWajib(){
 }
 let bbFilterTahun = new Date().getFullYear();
 let bbFilterBulan = "";
+let bbFilterKB = "";
 /* ===== V3.60.4: Admin bulk-delete Buku Besar + Export riwayat BB ===== */
 function bbFilteredRows(){
   const all = bukuBesarRowsRaw();
@@ -3453,6 +3454,7 @@ function bbFilteredRows(){
     if (isNaN(d)) return false;
     if (d.getFullYear() !== Number(bbFilterTahun)) return false;
     if (bbFilterBulan && BULAN_ID[d.getMonth()] !== bbFilterBulan) return false;
+    if (bbFilterKB && String(b.kb||"") !== bbFilterKB) return false;
     return true;
   }).sort((a,b)=> new Date(b.tanggal||0)-new Date(a.tanggal||0)).slice(0,500);
 }
@@ -3502,8 +3504,8 @@ async function hapusSemuaBB(){
 function exportRiwayatBBXLSX(){
   const rows = bbFilteredRows();
   if (!rows.length){ toast("Tidak ada transaksi pada periode ini.","error"); return; }
-  const aoa = [["Tanggal","No Bukti","Uraian","Akun","Debet","Kredit"]];
-  rows.forEach(b=>aoa.push([fmtTgl(b.tanggal), b.no_bukti||"", b.uraian||"", b.akun||b.kp||"", Number(b.debet)||0, Number(b.kredit)||0]));
+  const aoa = [["Tanggal","Kode Buku","No Bukti","Uraian","Akun","Debet","Kredit"]];
+  rows.forEach(b=>aoa.push([fmtTgl(b.tanggal), kbNama(b.kb), b.no_bukti||"", b.uraian||"", b.akun||b.kp||"", Number(b.debet)||0, Number(b.kredit)||0]));
   const periode = (bbFilterBulan ? bbFilterBulan+"_" : "") + bbFilterTahun;
   exportAOAXLSX(aoa, `Riwayat_BukuBesar_${periode}.xlsx`, "Buku Besar");
 }
@@ -3586,6 +3588,7 @@ function renderRiwayatBukuBesar(){
     if (isNaN(d)) return false;
     if (d.getFullYear() !== Number(bbFilterTahun)) return false;
     if (bbFilterBulan && BULAN_ID[d.getMonth()] !== bbFilterBulan) return false;
+    if (bbFilterKB && String(b.kb||"") !== bbFilterKB) return false;
     return true;
   }).sort((a,b)=> new Date(b.tanggal||0)-new Date(a.tanggal||0));
   rows = rows.slice(0, 500);
@@ -3600,13 +3603,18 @@ function renderRiwayatBukuBesar(){
     + '<option value=""'+(bbFilterBulan===''?' selected':'')+'>(Semua Bulan)</option>'
     + BULAN_ID.map(b=>'<option'+(bbFilterBulan===b?' selected':'')+'>'+b+'</option>').join('')
     + '</select>'
+    + '<label style="font-size:12px;color:var(--muted);white-space:nowrap;margin-left:4px">Kode Buku</label>'
+    + '<select onchange="bbFilterKB=this.value;'+_btn+'" style="max-width:160px;padding:4px 6px;border:1px solid var(--border);border-radius:6px">'
+    + '<option value=""'+(bbFilterKB===''?' selected':'')+'>(Semua KB)</option>'
+    + Object.entries(KB_LABELS).map(function(e){return '<option value="'+e[0]+'"'+(bbFilterKB===e[0]?' selected':'')+'>'+e[0]+' \u2014 '+e[1]+'</option>';}).join('')
+    + '</select>'
     + '<span style="font-size:12px;color:var(--muted);margin-left:auto;white-space:nowrap">'+rows.length+' transaksi</span>'
     + '<button class="btn btn-ghost btn-sm" onclick="exportRiwayatBBXLSX()" title="Export Excel (.xlsx)">📊 Excel</button>'
     + '</div>';
   if (!rows.length) return filter+'<p style="color:var(--muted);font-size:13px">Belum ada transaksi pada periode ini.</p>';
   const anom=setEvalBBAnomContext(rows);
-  return filter+'<div class="table-wrap"><table style="font-size:12px"><thead><tr>'+(isAdmin?'<th style="width:26px;text-align:center"><input type="checkbox" title="Pilih semua" onclick="bbToggleAll(this)"></th>':'')+'<th>Tgl</th><th>NB</th><th>Uraian</th><th>Akun</th><th class="num">D</th><th class="num">K</th><th>Evaluasi AI</th><th></th></tr></thead><tbody>'+
-    rows.map((b,i)=>'<tr>'+(isAdmin?'<td style="text-align:center"><input type="checkbox" name="bbRow" value="'+b.id+'"></td>':'')+'<td>'+fmtTgl(b.tanggal)+'</td><td>'+escapeHtml(b.no_bukti||'')+'</td><td>'+escapeHtml(b.uraian||'')+'</td><td>'+escapeHtml(b.akun||b.kp||'')+'</td><td class="num">'+fmtIDR(Number(b.debet)||0)+'</td><td class="num">'+fmtIDR(Number(b.kredit)||0)+'</td><td>'+badgeAnomaliBB(anom[i])+'</td><td>'+(b.id?'<button class="btn btn-del btn-sm" title="Hapus" onclick="hapusBukuBesar('+b.id+')">🗑</button>':'')+'</td></tr>').join('')+
+  return filter+'<div class="table-wrap"><table style="font-size:12px"><thead><tr>'+(isAdmin?'<th style="width:26px;text-align:center"><input type="checkbox" title="Pilih semua" onclick="bbToggleAll(this)"></th>':'')+'<th>Tgl</th><th>NB</th><th>KB</th><th>Uraian</th><th>Akun</th><th class="num">D</th><th class="num">K</th><th>Evaluasi AI</th><th></th></tr></thead><tbody>'+
+    rows.map((b,i)=>'<tr>'+(isAdmin?'<td style="text-align:center"><input type="checkbox" name="bbRow" value="'+b.id+'"></td>':'')+'<td>'+fmtTgl(b.tanggal)+'</td><td>'+escapeHtml(b.no_bukti||'')+'</td><td title="'+escapeHtml(kbNama(b.kb))+'">'+escapeHtml(b.kb||'-')+'</td><td>'+escapeHtml(b.uraian||'')+'</td><td>'+escapeHtml(b.akun||b.kp||'')+'</td><td class="num">'+fmtIDR(Number(b.debet)||0)+'</td><td class="num">'+fmtIDR(Number(b.kredit)||0)+'</td><td>'+badgeAnomaliBB(anom[i])+'</td><td>'+(b.id?'<button class="btn btn-del btn-sm" title="Hapus" onclick="hapusBukuBesar('+b.id+')">🗑</button>':'')+'</td></tr>').join('')+
     '</tbody></table></div><div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn btn-primary btn-sm" onclick="evaluasiGeminiAnomaliBB(\'bbRiwayatAiOut\', this)">🤖 Analisis Anomali AI</button><span style="font-size:11px;color:var(--muted)">Evaluasi otomatis tiap baris</span></div><div id="bbRiwayatAiOut" style="margin-top:10px;display:none"></div>'+(isAdmin?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center"><button class="btn btn-del btn-sm" onclick="hapusBBTerpilih()">🗑 Hapus Terpilih</button><button class="btn btn-danger btn-sm" onclick="hapusSemuaBB()">⚠ Hapus SEMUA Transaksi Buku Besar</button><span style="font-size:12px;color:var(--muted)">Admin: hapus langsung permanen (bypass antrian persetujuan).</span></div>':'');
 }
 
@@ -4247,6 +4255,8 @@ let uppParsedPairs = [];  // V3.37: pasangan (bulan,tahun) unik yg akan diimpor
    Setiap transaksi harian (setoran, pencairan pinjaman, pelunasan angsuran) otomatis
    menulis jurnal double-entry ke buku_besar, sehingga SHU & Neraca terhitung otomatis.
    Konvensi no_bukti: SP- (setoran), DV- (disburse), PL- (pelunasan). */
+const KB_LABELS = { "01":"Kas", "04":"Bank BSI", "08":"Bank Mandiri", "69":"Memorial" };
+function kbNama(kb){ var k=String(kb||"").trim(); return KB_LABELS[k] || (k?("KB "+k):"-"); }
 function _bbAkunNama(kp){ return (CHART_OF_ACCOUNTS[kp] && CHART_OF_ACCOUNTS[kp].nama) || kp; }
 function _pelunasanNoBukti(pel){
   const MM=String(Number(pel.bulan)||1).padStart(2,"0");
@@ -8142,7 +8152,8 @@ async function belanjaPostJurnal(o){
   var _bbCache = (IS_LIVE && liveBukuBesar && liveBukuBesar.length) ? liveBukuBesar : loadArr("demo_buku_besar");
   if(_bbCache.some(function(r){ return (r.ref_order && r.ref_order===o.id) || r.no_bukti===nb; })) return nb;
   var ur = o.tipe==="pos" ? ("Penjualan POS "+o.id+" — Kasir "+(o.kasir||o.anggota_nama)) : ("Penjualan Toko "+o.id+" — "+(o.anggota_nama||"-")+" ("+(o.metode||"")+")");
-  var base={ ku:"104", kb:"01", tanggal:tgl, no_bukti:nb, uraian:ur, sub:null, ref_anggota:o.anggota_id||null, sumber:"belanja", ref_order:o.id };
+  var _kbBLJ = (o.tipe==="pos"||o.metode==="Bayar di Tempat") ? "01" : "69"; /* 01 Kas utk tunai/POS; 69 Memorial utk potong tabungan/gaji (non-tunai) */
+  var base={ ku:"104", kb:_kbBLJ, tanggal:tgl, no_bukti:nb, uraian:ur, sub:null, ref_anggota:o.anggota_id||null, sumber:"belanja", ref_order:o.id };
   var rows=[
     Object.assign({},base,{kp:kpDebit,akun:_bbAkunNama(kpDebit),debet:Number(o.total)||0,kredit:0}),
     Object.assign({},base,{kp:kpKredit,akun:_bbAkunNama(kpKredit),debet:0,kredit:Number(o.total)||0})
