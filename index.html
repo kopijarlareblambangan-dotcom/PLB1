@@ -214,6 +214,9 @@ section.page.active{display:block;animation:pageIn .35s var(--ease);overflow-x:h
 
 /* ============================ Tabel & laporan ============================ */
 .table-wrap{overflow:auto;max-width:100%;max-height:min(72vh,640px);background:var(--card);border:1px solid var(--border);border-radius:var(--r-lg);box-shadow:var(--shadow-1);scrollbar-width:thin}
+.bb-riwayat td,.bb-riwayat th{padding:4px 6px}
+.bb-riwayat .cx{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
+@media (min-width:700px){.bb-wrap{overflow-x:hidden}}
 .table-wrap thead th{position:sticky;top:0;z-index:3;background:var(--primary-dark);box-shadow:0 1px 0 var(--accent)}
 .table-wrap thead th .tbl-sort{display:inline-flex;gap:2px;margin-top:3px;align-items:center}
 .table-wrap thead th .tbl-sort button{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);color:#fff;font-size:10px;line-height:1;padding:3px 5px;border-radius:3px;cursor:pointer;font-weight:800}
@@ -908,7 +911,7 @@ input,textarea,select,[contenteditable],#cmdkIn{ -webkit-user-select:text; -moz-
           <option value="pengurus">Pengurus</option>
           <option value="sekretaris">Sekretaris</option>
           <option value="bendahara">Bendahara</option>
-          <option value="manager">Manager</option>
+          <option value="manager">Badan Pengelola</option>
           <option value="admin">Admin</option>
           <option value="admin_toko">Admin Toko</option>
         </select>
@@ -1083,7 +1086,7 @@ input,textarea,select,[contenteditable],#cmdkIn{ -webkit-user-select:text; -moz-
 <!-- V3.13: foto hover popover -->
 <div id="fotoHover" class="foto-hover"><img id="fotoHoverImg" alt=""><div class="fh-nama"></div><div class="fh-jabatan"></div></div>
 <!-- V3.13: floating live chat widget + bot ahli koperasi -->
-<button class="chat-fab pulse" id="chatFab" onclick="toggleChat()" title="Chat dengan Pengurus/Bendahara/Manager" aria-label="Chat langsung" style="display:none">
+<button class="chat-fab pulse" id="chatFab" onclick="toggleChat()" title="Chat dengan Pengurus/Bendahara/Badan Pengelola" aria-label="Chat langsung" style="display:none">
   <span class="chat-fab-img"></span><span class="fab-dot"></span><span class="chat-badge" id="chatBadge">1</span>
 </button>
 <div class="chat-panel" id="chatPanel" role="dialog" aria-label="Live Chat Koperasi">
@@ -1300,7 +1303,7 @@ const DEMO_USERS = {
   "pengawas@demo.id":{password:"koperasi123", role:"pengawas", nama:"Abdul Halim", id:"A-004"},
   "sekretaris@demo.id":{password:"koperasi123", role:"sekretaris", nama:"Satriyo Handoyo", id:"A-002"},
   "bendahara@demo.id":{password:"koperasi123", role:"bendahara", nama:"Heny Amiyati", id:"A-003"},
-  "manager@demo.id":{password:"koperasi123", role:"manager", nama:"Manager Koperasi", id:"A-MGR"},
+  "manager@demo.id":{password:"koperasi123", role:"manager", nama:"Pengelola Koperasi", id:"A-MGR"},
   "admin@demo.id":{password:"koperasi123", role:"admin", nama:"Administrator", id:"ADM"},
   "admintoko@demo.id":{password:"koperasi123", role:"admin_toko", nama:"Admin Toko Koperasi", id:"ADM-TOKO"}
 };
@@ -1984,7 +1987,7 @@ function pageStruktur(){
             ${fotoHtml(p)}
             <h3 style="margin-top:12px">${escapeHtml(p.nama)}</h3>
             <span class="badge badge-pengurus">${escapeHtml(p.jabatan)}</span>
-            <div style="font-size:12px;color:var(--muted);margin-top:6px">Badan Pengurus</div>
+            <div style="font-size:12px;color:var(--muted);margin-top:6px">Badan Pengelola</div>
           </div>`).join("")}
         ${pengawas.map(p => `
           <div class="card" style="text-align:center;border-color:var(--success)">
@@ -1996,7 +1999,7 @@ function pageStruktur(){
       </div>
       <div class="grid-2" style="margin-top:16px">
         <div class="card">
-          <h3>Badan Pengurus</h3>
+          <h3>Badan Pengelola</h3>
           <p style="font-size:14px;line-height:1.6">Mengelola koperasi sehari-hari: kebijakan operasional, keputusan usaha, dan pelaksanaan program kerja. Bertanggung jawab kepada Rapat Anggota.</p>
         </div>
         <div class="card">
@@ -2369,18 +2372,22 @@ function pageInput(){
           <button class="btn btn-primary btn-sm" id="btnAntrPeng" onclick="lazyShow('btnAntrPeng','boxbtnAntrPeng',renderAntrianPengajuan)">📊 Tampilkan Antrian Pengajuan</button><div id="boxbtnAntrPeng" style="margin-top:10px"></div>
         </div>
         <div class="card" style="margin-bottom:14px;border-left:4px solid var(--danger)">
-          <h3>🗑 Antrian Penghapusan Keuangan (Manager &rarr; Bendahara)</h3>
-          <p style="font-size:13px;color:var(--muted);margin-bottom:12px">Setiap pengajuan hapus data keuangan (pengajuan/buku besar/pinjaman/pelunasan/setoran) butuh persetujuan <b>Manager dahulu</b>, lalu <b>Bendahara</b>, baru dihapus permanen + jurnal terkait dibersihkan.</p>
+          <h3>🗑 Antrian Penghapusan Keuangan (Badan Pengelola &rarr; Bendahara)</h3>
+          <p style="font-size:13px;color:var(--muted);margin-bottom:12px">Setiap pengajuan hapus data keuangan (pengajuan/buku besar/pinjaman/pelunasan/setoran) butuh persetujuan <b>Badan Pengelola dahulu</b>, lalu <b>Bendahara</b>, baru dihapus permanen + jurnal terkait dibersihkan.</p>
           <button class="btn btn-primary btn-sm" id="btnAntrHap" onclick="lazyShow('btnAntrHap','boxbtnAntrHap',renderAntrianPenghapusan)">📊 Tampilkan Antrian Penghapusan</button><div id="boxbtnAntrHap" style="margin-top:10px"></div>
         </div>
         <div class="card">
           <h3>Form Input Pinjaman Anggota</h3>
                     <form onsubmit="submitPinjaman(event)">
             <div class="form-grid">
-              <div class="form-group"><label>Bulan</label><select name="bulan" required>${["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"].map(b=>`<option>${b}</option>`).join("")}</select></div>
-              <div class="form-group"><label>Tahun</label><input type="number" name="tahun" value="2026" required></div>
+              <div class="form-group"><label>Nama Peminjam</label><input type="text" name="nama" placeholder="nama anggota" required></div>
+              <div class="form-group"><label>Jenis Pinjaman</label><select name="jenis" required><option>Reguler</option><option>Barang</option><option>Khusus</option></select></div>
+              <div class="form-group"><label>Bulan</label><select name="bulan" required>${["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"].map((b,i)=>`<option ${i===new Date().getMonth()?"selected":""}>${b}</option>`).join("")}</select></div>
+              <div class="form-group"><label>Tahun</label><input type="number" name="tahun" value="${new Date().getFullYear()}" required></div>
               <div class="form-group"><label>Kategori</label><select name="kategori" required><option>Anggota</option><option>TAD</option><option>Khusus</option></select></div>
-              <div class="form-group"><label>Nilai Pinjaman (Rp)</label><input type="number" name="nilai" placeholder="contoh: 230000000" required></div>
+              <div class="form-group"><label>Rp Pokok/Pinjaman</label><input type="number" name="nilai" placeholder="contoh: 230000000" required></div>
+              <div class="form-group"><label>Jumlah Angsuran (kali)</label><input type="number" name="angsuran_kali" placeholder="contoh: 10" min="1"></div>
+              <div class="form-group"><label>Jaminan/Agunan</label><input type="text" name="agunan" placeholder="contoh: BPKB Motor"></div>
             </div>
             <button class="btn btn-primary" type="submit">Simpan</button>
           </form>
@@ -2399,7 +2406,7 @@ function pageInput(){
             <div class="form-grid">
               <div class="form-group"><label>Anggota</label><select name="anggota_id" required onchange="filterPelunasanPengajuan(this.value)">${anggotaRows().map(a=>`<option value="${escapeHtml(a.id)}">${escapeHtml(a.id)} — ${escapeHtml(a.nama)}</option>`).join("")}</select></div>
               <div class="form-group"><label>Pengajuan Pinjaman (yg disetujui)</label><select name="pengajuan_id" id="pelPengajuan" required onchange="updatePelunasanSisaInfo()">${pelunasanPengajuanOpts()}</select></div>
-              <div class="form-group"><label>Tanggal Pelunasan</label><input type="date" name="tanggal" id="pelTanggal" required onchange="updatePelunasanSisaInfo()"></div>
+              <div class="form-group"><label>Tanggal Pelunasan</label><input type="date" name="tanggal" id="pelTanggal" required value="${new Date().toISOString().slice(0,10)}" onchange="updatePelunasanSisaInfo()"></div>
               <div class="form-group"><label>Jumlah Pelunasan Pokok (Rp)</label><input type="number" name="jumlah" id="pelJumlah" placeholder="pokok dibayar (≤ sisa pokok)" required min="0" oninput="updatePelunasanSisaInfo()"></div>
               <div class="form-group"><label>Sisa Pokok (Rp)</label><input id="pelSisaPokok" readonly placeholder="—" style="background:var(--light);font-weight:700"></div>
               <div class="form-group" style="grid-column:1/-1"><div id="pelSisaInfo" style="display:none;font-size:13px;color:var(--muted);padding:8px 10px;background:var(--light);border-radius:8px;border:1px solid var(--border)"></div></div>
@@ -2409,8 +2416,8 @@ function pageInput(){
           </form>
         </div>
         <div class="card" style="margin-top:14px;border-left:4px solid var(--warning)">
-          <h3>⏳ Antrian Pelunasan (Manager &rarr; Bendahara)</h3>
-          <p style="font-size:13px;color:var(--muted);margin-bottom:12px">Pelunasan tersimpan sebagai <b>menunggu persetujuan</b>. <b>Manager approve dahulu</b>, lalu <b>Bendahara konfirmasi</b> — jurnal Buku Besar & perhitungan Sisa Angsuran baru aktif setelah dikonfirmasi.</p>
+          <h3>⏳ Antrian Pelunasan (Badan Pengelola &rarr; Bendahara)</h3>
+          <p style="font-size:13px;color:var(--muted);margin-bottom:12px">Pelunasan tersimpan sebagai <b>menunggu persetujuan</b>. <b>Badan Pengelola approve dahulu</b>, lalu <b>Bendahara konfirmasi</b> — jurnal Buku Besar & perhitungan Sisa Angsuran baru aktif setelah dikonfirmasi.</p>
           <button class="btn btn-primary btn-sm" id="btnAntrPel" onclick="lazyShow('btnAntrPel','boxbtnAntrPel',renderAntrianPelunasan)">📊 Tampilkan Antrian Pelunasan</button><div id="boxbtnAntrPel" style="margin-top:10px"></div>
         </div>
         <div class="card" style="margin-top:14px">
@@ -2557,6 +2564,7 @@ async function submitBukuBesar(e){
   }
   await saveRecord("buku_besar", data, "Buku Besar");
   f.reset();
+  var _w=document.getElementById("boxbtnRiwBB"); if(_w && _w.innerHTML.trim()){ _w.innerHTML=renderRiwayatBukuBesar(); }
 }
 
 async function submitSHU(e){
@@ -2565,6 +2573,7 @@ async function submitSHU(e){
   const data = { periode:f.periode.value, tipe:f.tipe.value, uraian:f.uraian.value, nilai:Number(f.nilai.value) };
   await saveRecord("shu_items", data, "SHU");
   f.reset();
+  renderPage("input");
 }
 async function submitNeraca(e){
   e.preventDefault();
@@ -2572,13 +2581,15 @@ async function submitNeraca(e){
   const data = { periode:f.periode.value, sisi:f.sisi.value, uraian:f.uraian.value, nilai_lalu:Number(f.nilai_lalu.value||0), nilai_ini:Number(f.nilai_ini.value) };
   await saveRecord("neraca_items", data, "Neraca");
   f.reset();
+  renderPage("input");
 }
 async function submitPinjaman(e){
   e.preventDefault();
   const f = e.target;
-  const data = { bulan:f.bulan.value, tahun:Number(f.tahun.value), kategori:f.kategori.value, nilai:Number(f.nilai.value) };
+  const data = { bulan:f.bulan.value, tahun:Number(f.tahun.value), kategori:f.kategori.value, nilai:Number(f.nilai.value), nama:(f.nama.value||"").trim(), jenis:f.jenis.value, angsuran_kali:Number(f.angsuran_kali.value)||0, agunan:(f.agunan.value||"").trim() };
   await saveRecord("pinjaman", data, "Pinjaman");
   f.reset();
+  var _w=document.getElementById("boxbtnRiwPin"); if(_w && _w.innerHTML.trim()){ _w.innerHTML=renderRiwayatPinjaman(); }
 }
 async function submitKegiatan(e){
   e.preventDefault();
@@ -2679,7 +2690,7 @@ async function _simpanPengajuanImpl(){
     tgl_potong: Number(v("bk_tgl_potong"))||null, bulan_lunas: Number(v("bk_bulan_lunas"))||null,
     tahun_lunas: Number(v("bk_tahun_lunas"))||null,
     angsuran_bln: Number(v("bk_angsuran_bln"))||0, pelunasan_khusus: Number(v("bk_pelunasan_khusus"))||0,
-    jaminan: Math.round(reg*0.01), tanggal: v("bk_tanggal"), tempat: v("bk_tempat"),
+    jaminan: Math.round(reg*0.01), agunan: v("bk_agunan")||"", tanggal: v("bk_tanggal"), tempat: v("bk_tempat"),
     status: "diajukan", created_by: currentUser.id
   };
   const done = (id) => {
@@ -2711,23 +2722,23 @@ function renderAntrianPengajuan(){
   if (!list.length) return '<p style="color:var(--muted);font-size:13px">Belum ada pengajuan pinjaman.</p>';
   const rows = list.slice().sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
   return '<div class="table-wrap"><table style="font-size:12px">'+
-    '<thead><tr><th>#</th><th>Pemohon</th><th>Jenis</th><th>Pokok</th><th>Tenor</th><th>Angsuran/Bln</th><th>Status</th><th>Pencairan &amp; Aksi</th></tr></thead><tbody>'+
+    '<thead><tr><th>#</th><th>Pemohon</th><th>Jenis</th><th>Pokok</th><th>Tenor</th><th>Angsuran/Bln</th><th>Jaminan</th><th>Status</th><th>Pencairan &amp; Aksi</th></tr></thead><tbody>'+
     rows.map(p=>{
       const st = p.status||'diajukan';
       const mgrOK = !!p.manager_approved_by;
       const isMgr  = currentUser && ["manager","admin"].includes(currentUser.role);
       const isBend = currentUser && ["bendahara","admin"].includes(currentUser.role);
-      const badge = st==='diajukan' ? (mgrOK ? '<span class="badge badge-success">✓ Manager · Menunggu Bendahara</span>' : '<span class="badge" style="background:#f59e0b;color:#fff">Menunggu Manager</span>')
+      const badge = st==='diajukan' ? (mgrOK ? '<span class="badge badge-success">✓ Badan Pengelola · Menunggu Bendahara</span>' : '<span class="badge" style="background:#f59e0b;color:#fff">Menunggu Badan Pengelola</span>')
         : st==='disetujui'?'<span class="badge badge-success">Disetujui</span>'
         : '<span class="badge" style="background:var(--danger);color:#fff">Ditolak</span>';
       let aksi;
       if (st==='diajukan'){
         if (!mgrOK){
           aksi = (isMgr
-            ? '<div style="margin-top:4px"><button class="btn btn-success btn-sm" onclick="approvePengajuanManager('+p.id+')">Setujui (Manager)</button> <button class="btn btn-danger btn-sm" onclick="rejectPengajuan('+p.id+')">Tolak</button> <button class="btn btn-ghost btn-sm" title="Cetak ulang blanko" onclick="cetakUlangBlanko('+p.id+')">🖨</button> <button class="btn btn-del btn-sm" title="Hapus permanen" onclick="hapusPengajuan('+p.id+')">🗑</button></div>'
-            : '<span class="badge" style="background:#f59e0b;color:#fff">Menunggu Manager</span> <button class="btn btn-ghost btn-sm" title="Cetak ulang blanko" onclick="cetakUlangBlanko('+p.id+')">🖨</button>');
+            ? '<div style="margin-top:4px"><button class="btn btn-success btn-sm" onclick="approvePengajuanManager('+p.id+')">Setujui (Badan Pengelola)</button> <button class="btn btn-danger btn-sm" onclick="rejectPengajuan('+p.id+')">Tolak</button> <button class="btn btn-ghost btn-sm" title="Cetak ulang blanko" onclick="cetakUlangBlanko('+p.id+')">🖨</button> <button class="btn btn-del btn-sm" title="Hapus permanen" onclick="hapusPengajuan('+p.id+')">🗑</button></div>'
+            : '<span class="badge" style="background:#f59e0b;color:#fff">Menunggu Badan Pengelola</span> <button class="btn btn-ghost btn-sm" title="Cetak ulang blanko" onclick="cetakUlangBlanko('+p.id+')">🖨</button>');
         } else {
-          aksi = '<span class="badge badge-success">✓ Manager OK</span>' +
+          aksi = '<span class="badge badge-success">✓ Badan Pengelola OK</span>' +
             (isBend
               ? '<div style="display:flex;gap:4px;margin-top:4px"><select id="apg_bulan_'+p.id+'" style="font-size:12px;padding:4px 6px;width:auto">'+optB+'</select><select id="apg_tahun_'+p.id+'" style="font-size:12px;padding:4px 6px;width:auto">'+optT+'</select></div><div style="margin-top:4px"><button class="btn btn-success btn-sm" onclick="approvePengajuan('+p.id+')">Setujui (Bendahara)</button> <button class="btn btn-danger btn-sm" onclick="rejectPengajuan('+p.id+')">Tolak</button> <button class="btn btn-ghost btn-sm" title="Cetak ulang blanko" onclick="cetakUlangBlanko('+p.id+')">🖨</button> <button class="btn btn-del btn-sm" title="Hapus permanen" onclick="hapusPengajuan('+p.id+')">🗑</button></div>'
               : '<div style="margin-top:4px"><span class="badge" style="background:#f59e0b;color:#fff">Menunggu Bendahara</span> <button class="btn btn-ghost btn-sm" title="Cetak ulang blanko" onclick="cetakUlangBlanko('+p.id+')">🖨</button></div>');
@@ -2739,40 +2750,40 @@ function renderAntrianPengajuan(){
       }
       return '<tr><td>'+escapeHtml(p.id)+'</td><td>'+escapeHtml(p.nama||'')+'<br><span style="color:var(--muted)">'+escapeHtml(p.anggota_id||'')+'</span></td>'+
         '<td>'+escapeHtml(p.jenis||'')+'</td><td>'+fmtIDR(Number(p.pokok)||0)+'</td><td>'+(p.tenor||0)+' bln</td>'+
-        '<td>'+fmtIDR(Number(p.angsuran_bln)||0)+'</td><td>'+badge+'</td><td>'+aksi+'</td></tr>';
+        '<td>'+fmtIDR(Number(p.angsuran_bln)||0)+'</td><td>'+escapeHtml(p.agunan||'-')+'</td><td>'+badge+'</td><td>'+aksi+'</td></tr>';
     }).join("")+'</tbody></table></div>';
 }
 let _apgBusy = {};
-/* V3.60 Task 5a: Tahap 1 — Manager approve (set manager_approved_by, status tetap diajukan) */
+/* V3.60 Task 5a: Tahap 1 — Badan Pengelola approve (set manager_approved_by, status tetap diajukan) */
 async function approvePengajuanManager(id){
-  if (!currentUser || !["manager","admin"].includes(currentUser.role)){ toast("Persetujuan tahap 1 hanya Manager/Admin.","error"); return; }
+  if (!currentUser || !["manager","admin"].includes(currentUser.role)){ toast("Persetujuan tahap 1 hanya Badan Pengelola/Admin.","error"); return; }
   const p = pengajuanRowsRaw().find(x=>String(x.id)===String(id));
   if (!p){ toast("Pengajuan tidak ditemukan.","error"); return; }
   if (p.status && p.status!=="diajukan"){ toast("Pengajuan #"+id+" sudah berstatus "+p.status+".","info"); return; }
-  if (p.manager_approved_by){ toast("Pengajuan #"+id+" sudah disetujui Manager.","info"); return; }
+  if (p.manager_approved_by){ toast("Pengajuan #"+id+" sudah disetujui Badan Pengelola.","info"); return; }
   if (IS_LIVE && sb){
     try {
       const { error } = await sb.from("pengajuan_pinjaman").update({ manager_approved_by:currentUser.id, manager_approved_at:new Date().toISOString() }).eq("id",id).eq("status","diajukan");
       if (error){
-        if (/manager_approved/i.test(error.message||"")) toast("Kolom persetujuan Manager belum ada di DB. Jalankan SQL migrasi v3.60 (lihat catatan deploy).","error");
+        if (/manager_approved/i.test(error.message||"")) toast("Kolom persetujuan Badan Pengelola belum ada di DB. Jalankan SQL migrasi v3.60 (lihat catatan deploy).","error");
         else throw error;
         return;
       }
-      toast("Pengajuan #"+id+" disetujui Manager — menunggu Bendahara.","success");
+      toast("Pengajuan #"+id+" disetujui Badan Pengelola — menunggu Bendahara.","success");
       await syncFromSupabase(true); renderPage("input");
-    } catch(err){ toast("Gagal approve Manager: "+(err.message||err),"error"); }
+    } catch(err){ toast("Gagal approve Badan Pengelola: "+(err.message||err),"error"); }
   } else {
     const arr = loadArr("demo_pengajuan_pinjaman");
     const it = arr.find(x=>String(x.id)===String(id));
     if (it){ it.manager_approved_by = currentUser.id; it.manager_approved_at = new Date().toISOString(); }
     localStorage.setItem("demo_pengajuan_pinjaman", JSON.stringify(arr));
-    toast("(Demo) Pengajuan #"+id+" disetujui Manager — menunggu Bendahara.","success");
+    toast("(Demo) Pengajuan #"+id+" disetujui Badan Pengelola — menunggu Bendahara.","success");
     renderPage("input");
   }
 }
 /* V3.60 Task 5a: Tahap 2 — Bendahara approve final (butuh manager_approved_by) */
 async function approvePengajuan(id){
-  if (!currentUser || !["bendahara","admin"].includes(currentUser.role)){ toast("Persetujuan akhir hanya Bendahara/Admin (setelah Manager).","error"); return; }
+  if (!currentUser || !["bendahara","admin"].includes(currentUser.role)){ toast("Persetujuan akhir hanya Bendahara/Admin (setelah Badan Pengelola).","error"); return; }
   if (_apgBusy[id]) return;
   _apgBusy[id] = true;
   try { await _approvePengajuanImpl(id); } finally { delete _apgBusy[id]; }
@@ -2784,7 +2795,7 @@ async function _approvePengajuanImpl(id){
   const p = src.find(x=>String(x.id)===String(id));
   if (!p){ toast("Pengajuan tidak ditemukan.","error"); return; }
   if (p.status && p.status!=="diajukan"){ toast("Pengajuan #"+id+" sudah berstatus "+p.status+".","info"); return; }
-  if (!p.manager_approved_by){ toast("Pengajuan #"+id+" belum disetujui Manager. Manager harus approve lebih dahulu.","error"); return; }
+  if (!p.manager_approved_by){ toast("Pengajuan #"+id+" belum disetujui Badan Pengelola. Badan Pengelola harus approve lebih dahulu.","error"); return; }
   const kategori = (p.pekerjaan==='TAD') ? 'TAD' : (Number(p.khusus)>0 ? 'Khusus' : 'Anggota');
   if (IS_LIVE && sb){
     try {
@@ -3042,7 +3053,7 @@ function _alasanHapus(jenis){
 }
 function _staffOnly(){ return currentUser && ["admin","bendahara","manager"].includes(currentUser.role); }
 
-/* ===== V3.60 Task 5b: Antrian Penghapusan Keuangan (Manager -> Bendahara) ===== */
+/* ===== V3.60 Task 5b: Antrian Penghapusan Keuangan (Badan Pengelola -> Bendahara) ===== */
 function penghapusanQueueRows(){ return (IS_LIVE && sb) ? livePenghapusanQueue : loadArr("demo_penghapusan_queue"); }
 async function requestHapus(target_table, target_id, label, alasan){
   let rec_json = "";
@@ -3061,7 +3072,7 @@ async function requestHapus(target_table, target_id, label, alasan){
   return true;
 }
 async function approveHapusManager(qid){
-  if (!currentUser || !["manager","admin"].includes(currentUser.role)){ toast("Persetujuan tahap 1 hanya Manager/Admin.","error"); return; }
+  if (!currentUser || !["manager","admin"].includes(currentUser.role)){ toast("Persetujuan tahap 1 hanya Badan Pengelola/Admin.","error"); return; }
   const e = penghapusanQueueRows().find(x=>String(x.id)===String(qid));
   if (!e){ toast("Antrian tidak ditemukan.","error"); return; }
   if (e.status !== "pending"){ toast("Antrian sudah diproses.","info"); return; }
@@ -3074,19 +3085,19 @@ async function approveHapusManager(qid){
     if (it){ it.manager_approved_by = currentUser.id; it.manager_approved_at = new Date().toISOString(); it.status = "mgr_ok"; }
     localStorage.setItem("demo_penghapusan_queue", JSON.stringify(arr)); renderPage("input");
   }
-  toast("Pengajuan hapus disetujui Manager — menunggu Bendahara.","success");
+  toast("Pengajuan hapus disetujui Badan Pengelola — menunggu Bendahara.","success");
 }
 async function approveHapusBendahara(qid){
   if (!currentUser || !["bendahara","admin"].includes(currentUser.role)){ toast("Persetujuan akhir hanya Bendahara/Admin.","error"); return; }
   const e = penghapusanQueueRows().find(x=>String(x.id)===String(qid));
   if (!e){ toast("Antrian tidak ditemukan.","error"); return; }
-  if (e.status !== "mgr_ok"){ toast("Belum disetujui Manager. Manager harus approve lebih dahulu.","error"); return; }
+  if (e.status !== "mgr_ok"){ toast("Belum disetujui Badan Pengelola. Badan Pengelola harus approve lebih dahulu.","error"); return; }
   try {
     await _executeHapus(e);
     if (IS_LIVE && sb){
       const { error } = await sb.from("penghapusan_queue").update({ bendahara_approved_by: currentUser.id, bendahara_approved_at: new Date().toISOString(), status:"done", executed_at: new Date().toISOString() }).eq("id", qid);
       if (error) throw error;
-      toast("Penghapusan dieksekusi (Manager & Bendahara OK): "+e.label,"success");
+      toast("Penghapusan dieksekusi (Badan Pengelola & Bendahara OK): "+e.label,"success");
       await syncFromSupabase(true); renderPage("input");
     } else {
       const arr = loadArr("demo_penghapusan_queue"); const it = arr.find(x=>String(x.id)===String(qid));
@@ -3150,10 +3161,10 @@ function renderAntrianPenghapusan(){
   const isBend = currentUser && ["bendahara","admin"].includes(currentUser.role);
   const row = e => {
     const st = e.status || "pending";
-    const badge = st === "pending" ? `<span class="badge" style="background:#f59e0b;color:#fff">Menunggu Manager</span>`
-      : st === "mgr_ok" ? `<span class="badge badge-success">✓ Manager · Menunggu Bendahara</span>` : `<span class="badge">${st}</span>`;
+    const badge = st === "pending" ? `<span class="badge" style="background:#f59e0b;color:#fff">Menunggu Badan Pengelola</span>`
+      : st === "mgr_ok" ? `<span class="badge badge-success">✓ Badan Pengelola · Menunggu Bendahara</span>` : `<span class="badge">${st}</span>`;
     let aksi = "";
-    if (st === "pending") aksi = isMgr ? `<button class="btn btn-success btn-sm" onclick="approveHapusManager('${e.id}')">Setujui (Manager)</button> ` : `<span style="color:var(--muted);font-size:12px">Menunggu Manager</span> `;
+    if (st === "pending") aksi = isMgr ? `<button class="btn btn-success btn-sm" onclick="approveHapusManager('${e.id}')">Setujui (Badan Pengelola)</button> ` : `<span style="color:var(--muted);font-size:12px">Menunggu Badan Pengelola</span> `;
     else if (st === "mgr_ok") aksi = isBend ? `<button class="btn btn-danger btn-sm" onclick="approveHapusBendahara('${e.id}')">Hapus (Bendahara)</button> ` : `<span style="color:var(--muted);font-size:12px">Menunggu Bendahara</span> `;
     aksi += `<button class="btn btn-ghost btn-sm" onclick="batalHapus('${e.id}')">Batal</button>`;
     return `<tr><td>${escapeHtml(e.label||"")}</td><td><code>${escapeHtml(e.target_table||"")}</code></td><td>${escapeHtml(e.alasan||"")}</td><td>${badge}</td><td>${aksi}</td></tr>`;
@@ -3164,9 +3175,9 @@ function renderAntrianPenghapusan(){
 async function hapusPengajuan(id){
   if (!_staffOnly()){ toast("Hanya admin/bendahara/manager.","error"); return; }
   const alasan = _alasanHapus("pengajuan"); if (alasan===null) return;
-  if (!confirm("AJUKAN hapus pengajuan #"+id+"?\nAlasan: "+alasan+"\n\nPenghapusan butuh persetujuan Manager LALU Bendahara sebelum dieksekusi.")) return;
+  if (!confirm("AJUKAN hapus pengajuan #"+id+"?\nAlasan: "+alasan+"\n\nPenghapusan butuh persetujuan Badan Pengelola LALU Bendahara sebelum dieksekusi.")) return;
   if (await requestHapus("pengajuan_pinjaman", id, "Pengajuan #"+id, alasan)){
-    toast("Pengajuan hapus dibuat — menunggu persetujuan Manager & Bendahara.","success");
+    toast("Pengajuan hapus dibuat — menunggu persetujuan Badan Pengelola & Bendahara.","success");
     if (IS_LIVE && sb) await syncFromSupabase(true);
     renderPage("input");
   }
@@ -3174,9 +3185,9 @@ async function hapusPengajuan(id){
 async function hapusBukuBesar(id){
   if (!_staffOnly()){ toast("Hanya admin/bendahara/manager.","error"); return; }
   const alasan = _alasanHapus("transaksi buku besar"); if (alasan===null) return;
-  if (!confirm("AJUKAN hapus transaksi Buku Besar #"+id+"?\nAlasan: "+alasan+"\n\nButuh persetujuan Manager LALU Bendahara.")) return;
+  if (!confirm("AJUKAN hapus transaksi Buku Besar #"+id+"?\nAlasan: "+alasan+"\n\nButuh persetujuan Badan Pengelola LALU Bendahara.")) return;
   if (await requestHapus("buku_besar", id, "Transaksi BB #"+id, alasan)){
-    toast("Pengajuan hapus dibuat — menunggu Manager & Bendahara.","success");
+    toast("Pengajuan hapus dibuat — menunggu Badan Pengelola & Bendahara.","success");
     if (IS_LIVE && sb) await syncFromSupabase(true);
     renderPage("input");
   }
@@ -3184,9 +3195,9 @@ async function hapusBukuBesar(id){
 async function hapusPinjaman(id){
   if (!_staffOnly()){ toast("Hanya admin/bendahara/manager.","error"); return; }
   const alasan = _alasanHapus("data pinjaman"); if (alasan===null) return;
-  if (!confirm("AJUKAN hapus data pinjaman #"+id+"?\nAlasan: "+alasan+"\n\nButuh persetujuan Manager LALU Bendahara.")) return;
+  if (!confirm("AJUKAN hapus data pinjaman #"+id+"?\nAlasan: "+alasan+"\n\nButuh persetujuan Badan Pengelola LALU Bendahara.")) return;
   if (await requestHapus("pinjaman", id, "Pinjaman #"+id, alasan)){
-    toast("Pengajuan hapus dibuat — menunggu Manager & Bendahara.","success");
+    toast("Pengajuan hapus dibuat — menunggu Badan Pengelola & Bendahara.","success");
     if (IS_LIVE && sb) await syncFromSupabase(true);
     renderPage("input");
   }
@@ -3194,9 +3205,9 @@ async function hapusPinjaman(id){
 async function hapusPelunasan(id){
   if (!_staffOnly()){ toast("Hanya admin/bendahara/manager.","error"); return; }
   const alasan = _alasanHapus("pelunasan"); if (alasan===null) return;
-  if (!confirm("AJUKAN hapus pelunasan #"+id+"?\nAlasan: "+alasan+"\nJurnal Buku Besar terkait akan dihapus saat dieksekusi.\n\nButuh persetujuan Manager LALU Bendahara.")) return;
+  if (!confirm("AJUKAN hapus pelunasan #"+id+"?\nAlasan: "+alasan+"\nJurnal Buku Besar terkait akan dihapus saat dieksekusi.\n\nButuh persetujuan Badan Pengelola LALU Bendahara.")) return;
   if (await requestHapus("pelunasan_pinjaman", id, "Pelunasan #"+id, alasan)){
-    toast("Pengajuan hapus pelunasan dibuat — menunggu Manager & Bendahara.","success");
+    toast("Pengajuan hapus pelunasan dibuat — menunggu Badan Pengelola & Bendahara.","success");
     if (IS_LIVE && sb) await syncFromSupabase(true);
     renderPage("input");
   }
@@ -3421,9 +3432,9 @@ async function hapusSimpananWajib(id){
   if (!id) return;
   if (!_staffOnly()){ toast("Hanya admin/bendahara/manager.","error"); return; }
   const alasan = _alasanHapus("setoran simpanan wajib"); if (alasan===null) return;
-  if (!confirm("AJUKAN hapus setoran simpanan wajib #"+id+"?\nAlasan: "+alasan+"\nJurnal Buku Besar terkait akan dihapus saat dieksekusi.\n\nButuh persetujuan Manager LALU Bendahara.")) return;
+  if (!confirm("AJUKAN hapus setoran simpanan wajib #"+id+"?\nAlasan: "+alasan+"\nJurnal Buku Besar terkait akan dihapus saat dieksekusi.\n\nButuh persetujuan Badan Pengelola LALU Bendahara.")) return;
   if (await requestHapus("simpanan_wajib_bulanan", id, "Setoran SW #"+id, alasan)){
-    toast("Pengajuan hapus dibuat — menunggu Manager & Bendahara.","success");
+    toast("Pengajuan hapus dibuat — menunggu Badan Pengelola & Bendahara.","success");
     if (IS_LIVE && sb) await syncFromSupabase(true);
     renderPage("input");
   }
@@ -3613,22 +3624,22 @@ function renderRiwayatBukuBesar(){
     + '</div>';
   if (!rows.length) return filter+'<p style="color:var(--muted);font-size:13px">Belum ada transaksi pada periode ini.</p>';
   const anom=setEvalBBAnomContext(rows);
-  return filter+'<div class="table-wrap"><table style="font-size:12px"><thead><tr>'+(isAdmin?'<th style="width:26px;text-align:center"><input type="checkbox" title="Pilih semua" onclick="bbToggleAll(this)"></th>':'')+'<th>Tgl</th><th>NB</th><th>KB</th><th>Uraian</th><th>Akun</th><th class="num">D</th><th class="num">K</th><th>Evaluasi AI</th><th></th></tr></thead><tbody>'+
-    rows.map((b,i)=>'<tr>'+(isAdmin?'<td style="text-align:center"><input type="checkbox" name="bbRow" value="'+b.id+'"></td>':'')+'<td>'+fmtTgl(b.tanggal)+'</td><td>'+escapeHtml(b.no_bukti||'')+'</td><td title="'+escapeHtml(kbNama(b.kb))+'">'+escapeHtml(b.kb||'-')+'</td><td>'+escapeHtml(b.uraian||'')+'</td><td>'+escapeHtml(b.akun||b.kp||'')+'</td><td class="num">'+fmtIDR(Number(b.debet)||0)+'</td><td class="num">'+fmtIDR(Number(b.kredit)||0)+'</td><td>'+badgeAnomaliBB(anom[i])+'</td><td>'+(b.id?'<button class="btn btn-del btn-sm" title="Hapus" onclick="hapusBukuBesar('+b.id+')">🗑</button>':'')+'</td></tr>').join('')+
+  return filter+'<div class="table-wrap bb-wrap"><table class="bb-riwayat" style="font-size:11px;table-layout:fixed;width:100%;border-collapse:collapse"><colgroup>'+(isAdmin?'<col style="width:24px">':'')+'<col style="width:60px"><col style="width:72px"><col><col style="width:104px"><col style="width:80px"><col style="width:80px"><col style="width:44px"><col style="width:26px"></colgroup><thead><tr>'+(isAdmin?'<th style="text-align:center"><input type="checkbox" title="Pilih semua" onclick="bbToggleAll(this)"></th>':'')+'<th>Tgl</th><th>Bukti</th><th>Uraian</th><th>Akun</th><th class="num">D</th><th class="num">K</th><th title="Evaluasi anomali AI">Ev.</th><th></th></tr></thead><tbody>'+
+    rows.map((b,i)=>'<tr>'+(isAdmin?'<td style="text-align:center"><input type="checkbox" name="bbRow" value="'+b.id+'"></td>':'')+'<td style="white-space:nowrap;overflow:hidden">'+fmtTgl(b.tanggal)+'</td><td style="white-space:nowrap;overflow:hidden" title="NB: '+escapeHtml(b.no_bukti||'')+' \u00b7 KB: '+escapeHtml(kbNama(b.kb))+'">'+escapeHtml(b.no_bukti||'')+'<br><span style="color:var(--muted);font-size:10px">'+escapeHtml(b.kb||'-')+'</span></td><td style="white-space:normal;word-break:break-word">'+escapeHtml(b.uraian||'')+'</td><td style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="'+escapeHtml(b.akun||b.kp||'')+'">'+escapeHtml(b.akun||b.kp||'')+'</td><td class="num" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="'+fmtIDR(Number(b.debet)||0)+'">'+fmtIDR(Number(b.debet)||0)+'</td><td class="num" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="'+fmtIDR(Number(b.kredit)||0)+'">'+fmtIDR(Number(b.kredit)||0)+'</td><td style="text-align:center">'+badgeAnomaliBB(anom[i])+'</td><td>'+(b.id?'<button class="btn btn-del btn-sm" title="Hapus" onclick="hapusBukuBesar('+b.id+')">🗑</button>':'')+'</td></tr>').join('')+
     '</tbody></table></div><div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn btn-primary btn-sm" onclick="evaluasiGeminiAnomaliBB(\'bbRiwayatAiOut\', this)">🤖 Analisis Anomali AI</button><span style="font-size:11px;color:var(--muted)">Evaluasi otomatis tiap baris</span></div><div id="bbRiwayatAiOut" style="margin-top:10px;display:none"></div>'+(isAdmin?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center"><button class="btn btn-del btn-sm" onclick="hapusBBTerpilih()">🗑 Hapus Terpilih</button><button class="btn btn-danger btn-sm" onclick="hapusSemuaBB()">⚠ Hapus SEMUA Transaksi Buku Besar</button><span style="font-size:12px;color:var(--muted)">Admin: hapus langsung permanen (bypass antrian persetujuan).</span></div>':'');
 }
 
 function renderRiwayatPinjaman(){
   const rows = pinjamanRowsRaw().slice().sort((a,b)=> (Number(b.tahun)||0)-(Number(a.tahun)||0)).slice(0,30);
   if (!rows.length) return '<p style="color:var(--muted);font-size:13px">Belum ada data pinjaman.</p>';
-  return '<div class="table-wrap"><table style="font-size:12px"><thead><tr><th>Bulan</th><th>Tahun</th><th>Kategori</th><th class="num">Nilai</th><th></th></tr></thead><tbody>'+
-    rows.map(p=>'<tr><td>'+(p.bulan||'')+'</td><td>'+(p.tahun||'')+'</td><td>'+(p.kategori||'')+'</td><td class="num">'+fmtIDR(Number(p.nilai)||0)+'</td><td>'+(p.id?'<button class="btn btn-del btn-sm" title="Hapus" onclick="hapusPinjaman('+p.id+')">🗑</button>':'')+'</td></tr>').join('')+
+  return '<div class="table-wrap"><table style="font-size:12px"><thead><tr><th>Bulan</th><th>Tahun</th><th>Nama</th><th>Kategori</th><th>Jenis</th><th class="num">Pokok</th><th>Angs</th><th>Jaminan</th><th></th></tr></thead><tbody>'+
+    rows.map(p=>'<tr><td>'+(p.bulan||'')+'</td><td>'+(p.tahun||'')+'</td><td>'+escapeHtml(p.nama||'')+'</td><td>'+(p.kategori||'')+'</td><td>'+escapeHtml(p.jenis||'')+'</td><td class="num">'+fmtIDR(Number(p.nilai)||0)+'</td><td>'+(p.angsuran_kali?p.angsuran_kali+'x':'-')+'</td><td>'+escapeHtml(p.agunan||'-')+'</td><td>'+(p.id?'<button class="btn btn-del btn-sm" title="Hapus" onclick="hapusPinjaman('+p.id+')">🗑</button>':'')+'</td></tr>').join('')+
     '</tbody></table></div>';
 }
-/* ===== V3.60 Task 5c: Pelunasan two-step (Manager -> Bendahara) ===== */
+/* ===== V3.60 Task 5c: Pelunasan two-step (Badan Pengelola -> Bendahara) ===== */
 function pelunasanEffectiveRows(){ return pelunasanRowsRaw().filter(r => r.status === "confirmed" || !r.status); }
 async function approvePelunasanManager(id){
-  if (!currentUser || !["manager","admin"].includes(currentUser.role)){ toast("Persetujuan tahap 1 hanya Manager/Admin.","error"); return; }
+  if (!currentUser || !["manager","admin"].includes(currentUser.role)){ toast("Persetujuan tahap 1 hanya Badan Pengelola/Admin.","error"); return; }
   const pel = pelunasanRowsRaw().find(x=>String(x.id)===String(id));
   if (!pel){ toast("Pelunasan tidak ditemukan.","error"); return; }
   if (pel.status !== "pending"){ toast("Pelunasan sudah diproses.","info"); return; }
@@ -3641,13 +3652,13 @@ async function approvePelunasanManager(id){
     if (it){ it.manager_approved_by = currentUser.id; it.manager_approved_at = new Date().toISOString(); it.status = "mgr_ok"; }
     localStorage.setItem("demo_pelunasan_pinjaman", JSON.stringify(arr)); renderPage("input");
   }
-  toast("Pelunasan disetujui Manager — menunggu Bendahara.","success");
+  toast("Pelunasan disetujui Badan Pengelola — menunggu Bendahara.","success");
 }
 async function confirmPelunasanBendahara(id){
   if (!currentUser || !["bendahara","admin"].includes(currentUser.role)){ toast("Konfirmasi hanya Bendahara/Admin.","error"); return; }
   const pel = pelunasanRowsRaw().find(x=>String(x.id)===String(id));
   if (!pel){ toast("Pelunasan tidak ditemukan.","error"); return; }
-  if (pel.status !== "mgr_ok"){ toast("Belum disetujui Manager. Manager harus approve lebih dahulu.","error"); return; }
+  if (pel.status !== "mgr_ok"){ toast("Belum disetujui Badan Pengelola. Badan Pengelola harus approve lebih dahulu.","error"); return; }
   const peng = pengajuanRowsRaw().find(p=>String(p.id)===String(pel.pengajuan_id)) || {};
   try {
     if (IS_LIVE && sb){
@@ -3672,8 +3683,8 @@ function renderAntrianPelunasan(){
   const isBend = currentUser && ["bendahara","admin"].includes(currentUser.role);
   const row = e => {
     const st = e.status || "pending";
-    const badge = st === "pending" ? `<span class="badge" style="background:#f59e0b;color:#fff">Menunggu Manager</span>` : `<span class="badge badge-success">✓ Manager · Menunggu Bendahara</span>`;
-    const aksi = st === "pending" ? (isMgr ? `<button class="btn btn-success btn-sm" onclick="approvePelunasanManager('${e.id}')">Setujui (Manager)</button>` : `<span style="color:var(--muted);font-size:12px">Menunggu Manager</span>`)
+    const badge = st === "pending" ? `<span class="badge" style="background:#f59e0b;color:#fff">Menunggu Badan Pengelola</span>` : `<span class="badge badge-success">✓ Badan Pengelola · Menunggu Bendahara</span>`;
+    const aksi = st === "pending" ? (isMgr ? `<button class="btn btn-success btn-sm" onclick="approvePelunasanManager('${e.id}')">Setujui (Badan Pengelola)</button>` : `<span style="color:var(--muted);font-size:12px">Menunggu Badan Pengelola</span>`)
       : (isBend ? `<button class="btn btn-primary btn-sm" onclick="confirmPelunasanBendahara('${e.id}')">Konfirmasi (Bendahara)</button>` : `<span style="color:var(--muted);font-size:12px">Menunggu Bendahara</span>`);
     return `<tr><td>${fmtTgl(e.tanggal)}</td><td>${escapeHtml(e.nama||e.anggota_id||"")}</td><td class="num">${fmtIDR(Number(e.jumlah)||0)}</td><td>${badge}</td><td>${aksi}</td></tr>`;
   };
@@ -3748,8 +3759,8 @@ async function _submitPelunasanImpl(e){
     }
   }
   if (!saved) return;
-  // V3.60 Task 5c: jurnal ditangguhkan — diposting setelah Manager approve LALU Bendahara konfirmasi
-  toast("Pelunasan tersimpan — menunggu persetujuan Manager & Bendahara. Jurnal tercatat setelah disetujui.","success");
+  // V3.60 Task 5c: jurnal ditangguhkan — diposting setelah Badan Pengelola approve LALU Bendahara konfirmasi
+  toast("Pelunasan tersimpan — menunggu persetujuan Badan Pengelola & Bendahara. Jurnal tercatat setelah disetujui.","success");
   f.reset();
   updatePelunasanSisaInfo();
   const _w=document.getElementById("riwayatPelWrap"); if(_w) _w.innerHTML=renderRiwayatPelunasan();
@@ -4433,7 +4444,7 @@ function pageBukuBesar(){
   var role=currentUser?currentUser.role:"";
   var canUpload=["bendahara","manager","admin"].indexOf(role)>=0;
   var canEval=["pengawas","bendahara","manager","admin"].indexOf(role)>=0;
-  if(!canUpload && !canEval) return pageGate("Buku Besar","Halaman ini khusus untuk Pengawas, Bendahara, Manager & Admin.");
+  if(!canUpload && !canEval) return pageGate("Buku Besar","Halaman ini khusus untuk Pengawas, Bendahara, Badan Pengelola & Admin.");
   var tabs=[];
   if(canUpload) tabs.push(["upload","\u{1F4E4} Upload"]);
   if(canEval) tabs.push(["evaluasi","\u{1F4CA} Evaluasi"]);
@@ -4675,9 +4686,9 @@ function setLaporanTahun(t){
 async function hapusBukuBesarTahun(tahun){
   if (!_staffOnly()){ toast("Hanya admin/bendahara/manager.","error"); return; }
   const alasan = _alasanHapus("semua transaksi buku besar tahun "+tahun); if (alasan===null) return;
-  if (!confirm(`AJUKAN hapus SEMUA transaksi buku besar tahun ${tahun}?\nAlasan: ${alasan}\n\nButuh persetujuan Manager LALU Bendahara sebelum dieksekusi.`)) return;
+  if (!confirm(`AJUKAN hapus SEMUA transaksi buku besar tahun ${tahun}?\nAlasan: ${alasan}\n\nButuh persetujuan Badan Pengelola LALU Bendahara sebelum dieksekusi.`)) return;
   if (await requestHapus("buku_besar_tahun", tahun, "Semua BB tahun "+tahun, alasan)){
-    toast("Pengajuan hapus dibuat — menunggu Manager & Bendahara.","success");
+    toast("Pengajuan hapus dibuat — menunggu Badan Pengelola & Bendahara.","success");
     if (IS_LIVE && sb) await syncFromSupabase(true);
     renderPage("uploadbukubesar");
   }
@@ -4861,7 +4872,7 @@ function htmlEvalBBTop10(){
 }
 function pageEvaluasiBB(){
   if (!currentUser || !["pengawas","bendahara","manager","admin"].includes(currentUser.role)){
-    return pageGate("Evaluasi Buku Besar", "Halaman ini khusus untuk Pengawas, Bendahara, Manager &amp; Admin.");
+    return pageGate("Evaluasi Buku Besar", "Halaman ini khusus untuk Pengawas, Bendahara, Badan Pengelola &amp; Admin.");
   }
   const years=bbYearsListFull();
   if(!years.includes(String(evalBBTahun))) evalBBTahun=Number(years[0]);
@@ -5790,7 +5801,7 @@ const PERAN_SISTEM = [
   {v:"pengurus", l:"Pengurus"},
   {v:"sekretaris", l:"Sekretaris"},
   {v:"bendahara", l:"Bendahara"},
-  {v:"manager", l:"Manager"},
+  {v:"manager", l:"Badan Pengelola"},
   {v:"admin", l:"Admin"},
   {v:"admin_toko", l:"Admin Toko"}
 ];
@@ -6787,6 +6798,7 @@ function pageBlanko(){
             <div class="form-group"><label>Alamat Kantor</label><input id="bk_kantor" value="PT PLN (Persero) UP3 Banyuwangi"></div>
             <div class="form-group"><label>NIPeg/NIKary</label><input id="bk_nip"></div>
             <div class="form-group"><label>No. HP</label><input id="bk_hp" value="${aHp}" readonly style="background:var(--light)"></div>
+            <div class="form-group" style="grid-column:1/-1"><label>Jaminan/Agunan</label><input id="bk_agunan" placeholder="contoh: BPKB Motor B 1234 ABC / Sertifikat Rumah / dll"></div>
           </div>
           <h4 style="margin-top:14px;background:var(--light);padding:6px 10px">PASAL 1 — PINJAMAN</h4>
           <div class="form-grid">
@@ -6852,7 +6864,7 @@ function pageBlanko(){
           <div class="grid-3" style="margin-top:14px;text-align:center">
             <div><strong>Pihak Pertama</strong><br>Ketua ${NAMA_KOPERASI}<br><br><br><b>${(ketua.nama||"").toUpperCase()}</b></div>
             <div><strong>Pihak Kedua</strong><br>Pemohon<br>${bkTtdHtml()}<br><b>${(aNama||'. . . . . . . . . . . . . . . .').toUpperCase()}</b></div>
-            <div><strong>Mengetahui</strong><br>Manager ${NAMA_KOPERASI}<br><br><br><b>${(bend.nama||"").toUpperCase()}</b></div>
+            <div><strong>Mengetahui</strong><br>Badan Pengelola ${NAMA_KOPERASI}<br><br><br><b>${(bend.nama||"").toUpperCase()}</b></div>
           </div>
           <div id="bkStatus" style="margin-top:14px;display:none;background:var(--light);border-left:4px solid var(--success);padding:10px 12px;border-radius:6px;font-size:13px"></div>
           <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:18px;flex-wrap:wrap">
@@ -7072,7 +7084,7 @@ function cetakBlanko(){
   <td class="tt"><b>Pihak Kedua</b><br>Pemohon${_ttdKedua}<div class="nm">${(v("bk_nama") || '. . . . . . . . . . . .').toUpperCase()}</div></td>
   </tr></table>
   <table class="keep" style="margin-top:18px"><tr>
-  <td class="tt"><b>Mengetahui</b><br>Manager ${NAMA_KOPERASI}<div class="sigarea"></div><div class="nm">${escapeHtml((bend.nama||"").toUpperCase())}</div></td>
+  <td class="tt"><b>Mengetahui</b><br>Badan Pengelola ${NAMA_KOPERASI}<div class="sigarea"></div><div class="nm">${escapeHtml((bend.nama||"").toUpperCase())}</div></td>
   <td class="tt"><b>Menyetujui</b><br>Suami/Istri/Anak Pihak Kedua<div class="sigarea"></div><div class="nm">.................................</div></td>
   </tr></table>
   <h2 class="judul pb" style="margin-top:0">RINCIAN SISA PINJAMAN</h2>
