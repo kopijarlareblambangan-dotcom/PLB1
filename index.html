@@ -630,6 +630,7 @@ body{-webkit-user-select:none;-moz-user-select:none;user-select:none;-webkit-tou
 .hero-stats .hs{background:rgba(255,255,255,.18);padding:5px 12px;border-radius:999px;font-size:12px;font-weight:700}
 .hero-stats .hs-promo{background:rgba(220,38,38,.85)}
 .hero-stats .hs-laris{background:rgba(250,204,21,.9);color:#1e293b}
+.hero-stats .hs-live{background:rgba(16,185,129,.92);color:#fff}
 .hero-emoji{font-size:64px;line-height:1;opacity:.9}
 .belanja-section{margin-bottom:22px}
 .bs-head{display:flex;align-items:baseline;gap:10px;margin-bottom:10px;flex-wrap:wrap}
@@ -1327,6 +1328,8 @@ const CHART_OF_ACCOUNTS = {
   "15106":  { nama:"Tabungan Hari Raya",                    kel:"Ekuitas Anggota", neraca:"ekuitas",       shu:null,         normal:"K" },
   "15107":  { nama:"Tabungan Qurban",                       kel:"Ekuitas Anggota", neraca:"ekuitas",       shu:null,         normal:"K" },
   "15108":  { nama:"Tabungan Bulanan",                      kel:"Ekuitas Anggota", neraca:"ekuitas",       shu:null,         normal:"K" },
+  "15109":  { nama:"Tabungan Barang",                       kel:"Ekuitas Anggota", neraca:"ekuitas",       shu:null,         normal:"K" },
+  "15110":  { nama:"Tabungan Lainnya",                      kel:"Ekuitas Anggota", neraca:"ekuitas",       shu:null,         normal:"K" },
   "1553":   { nama:"Titipan Pot (PIP/IKPLN/Toko/Kurban)",   kel:"Kewajiban Lain",  neraca:"kewajiban_jp",  shu:null,         normal:"K" },
   "70015":  { nama:"Pendapatan Bunga Bank",                 kel:"Pendapatan",      neraca:null,            shu:"pendapatan", normal:"K" },
   "70017":  { nama:"Pendapatan Jasa Angsuran Pinjaman",     kel:"Pendapatan",      neraca:null,            shu:"pendapatan", normal:"K" },
@@ -2149,6 +2152,7 @@ function pageAnggota(){
 
 /* ---------- Page: Laporan ---------- */
 function pageLaporan(){
+  const isAnggota = currentUser && currentUser.role === "anggota";
   const useLive = IS_LIVE && liveBukuBesar.length > 0;
   const bbAll = bukuBesarRowsRaw();
   const hasBBData = bbAll.length > 0;
@@ -2226,15 +2230,15 @@ function pageLaporan(){
         </div>
       </div>
       <div class="tabs">
-        <button class="tab active" onclick="switchTab(event,'tab-shu')">SHU</button>
+        ${isAnggota ? '' : `<button class="tab active" onclick="switchTab(event,'tab-shu')">SHU</button>
         <button class="tab" onclick="switchTab(event,'tab-neraca')">Neraca</button>
         <button class="tab" onclick="switchTab(event,'tab-bb')">Buku Besar</button>
         <button class="tab" onclick="switchTab(event,'tab-pinjaman')">Pinjaman</button>
-        <button class="tab" onclick="switchTab(event,'tab-grafik')">Grafik</button>
-        <button class="tab" onclick="switchTab(event,'tab-evaluasi')">Evaluasi Tahunan</button>
+        <button class="tab" onclick="switchTab(event,'tab-grafik')">Grafik</button>`}
+        <button class="tab ${isAnggota ? 'active' : ''}" onclick="switchTab(event,'tab-evaluasi')">Evaluasi Tahunan</button>
       </div>
 
-      <div class="tab-panel active" id="tab-shu">
+      ${isAnggota ? '' : `<div class="tab-panel active" id="tab-shu">
         <div class="card">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
             <h3 style="margin:0">Laporan SHU — ${labelPrev} vs ${labelCur}</h3>
@@ -2298,9 +2302,10 @@ function pageLaporan(){
           <div class="card"><h3>Pinjaman per Kategori (${laporanTahun})</h3><div class="chart-wrap"><canvas id="chartPinjaman" height="200"></canvas></div></div>
           <div class="card"><h3>Tren Pinjaman Bulanan ${laporanTahun}</h3><div class="chart-wrap"><canvas id="chartTrenPinjaman" height="200"></canvas></div></div>
         </div>
-      </div>
+      </div>`}
 
-      <div class="tab-panel" id="tab-evaluasi">
+      <div class="tab-panel ${isAnggota ? 'active' : ''}" id="tab-evaluasi">
+        ${isAnggota ? '<div class="card" style="margin-bottom:14px;background:#eff6ff;border-left:4px solid #2563eb"><p style="margin:0;font-size:13px;color:#1e3a8a;line-height:1.6"><b>📋 Catatan untuk Anggota:</b> Sesuai kebijakan koperasi, anggota hanya dapat melihat <b>Laporan Evaluasi Tahunan</b>. Laporan detail lainnya (SHU, Neraca, Buku Besar, Pinjaman, Grafik) hanya untuk pengurus/bendahara/Badan Pengelola. Untuk pertanyaan saldo pribadi, lihat menu <b>Simpanan</b> &amp; <b>Pinjaman</b>.</p></div>' : ''}
         ${renderEvaluasi()}
       </div>
     </div>
@@ -4467,11 +4472,11 @@ function pageBukuBesar(){
   return '<section class="page active"><div class="container">'+_menuTabsBar("bukubesar",tabs,"bukubesar")+_stripPageWrap(body)+'</div></section>';
 }
 /* ============================================================
-   MENU TABUNGAN — Tabungan Bulanan (setoran sukarela, tanpa target)
-   V3.65: tabungan bulanan anggota, auto-jurnal Buku Besar,
+   MENU TABUNGAN — Tahara, Kurban, Barang, Lainnya
+   V3.66: tabungan anggota (4 jenis), auto-jurnal Buku Besar,
    pencairan 2-tahap (Badan Pengelola -> Bendahara), auto-reload.
-   COA: 15108 = Tabungan Bulanan. (15106/15107 tetap di CHART_OF_ACCOUNTS
-        untuk data lama TAHARA/Qurban; form baru hanya menawarkan BULANAN.)
+   COA: 15106=Tahara, 15107=Kurban, 15109=Barang, 15110=Lainnya.
+        (15108=Tabungan Bulanan tetap di CHART_OF_ACCOUNTS untuk data lama.)
    ============================================================ */
 
 /* --- accessor data (LIVE / DEMO) --- */
@@ -4488,20 +4493,26 @@ function tabunganPencairanRows(){
   return loadArr("demo_tabungan_pencairan");
 }
 function _tgJenisLabel(j){
+  if (j === "TAHARA")  return "Tabungan Tahara";
+  if (j === "KURBAN" || j === "QURBAN") return "Tabungan Kurban";
+  if (j === "BARANG")  return "Tabungan Barang";
+  if (j === "LAINNYA") return "Tabungan Lainnya";
   if (j === "BULANAN") return "Tabungan Bulanan";
-  if (j === "QURBAN")  return "Tabungan Qurban";
-  if (j === "TAHARA")  return "Tabungan Hari Raya (TAHARA)";
-  return "Tabungan Bulanan";
+  return "Tabungan Lainnya";
 }
 function _tgKpByJenis(j){
-  if (j === "QURBAN")  return "15107";
   if (j === "TAHARA")  return "15106";
-  return "15108"; // BULANAN (default)
+  if (j === "KURBAN" || j === "QURBAN") return "15107";
+  if (j === "BARANG")  return "15109";
+  if (j === "BULANAN") return "15108";
+  return "15110"; // LAINNYA (default)
 }
 function _tgBadgeClass(j){
-  if (j === "QURBAN")  return "badge badge-warning";
   if (j === "TAHARA")  return "badge badge-success";
-  return "badge badge-info"; // BULANAN
+  if (j === "KURBAN" || j === "QURBAN") return "badge badge-warning";
+  if (j === "BARANG")  return "badge badge-info";
+  if (j === "BULANAN") return "badge badge-info";
+  return "badge"; // LAINNYA (default, neutral gray)
 }
 /* saldo terkumpul = sum setoran (semua) - sum pencairan yg sudah cair */
 function _tgSaldoRekening(rekId){
@@ -4526,7 +4537,7 @@ function _tgNoBuktiCair(jenis, anggota_id){
 
 /* --- Page router --- */
 function pageTabungan(){
-  if (!currentUser) return pageGate("Tabungan", "Silakan masuk untuk mengakses menu Tabungan Bulanan.");
+  if (!currentUser) return pageGate("Tabungan", "Silakan masuk untuk mengakses menu Tabungan (Tahara, Kurban, Barang, Lainnya).");
   var tabs = [
     ["rekening", "\u{1F4CB} Rekening Tabungan"],
     ["setoran",  "\u{1F4B5} Setoran"],
@@ -4578,15 +4589,15 @@ function pageTabunganRekening(){
   <section class="page active">
     <div class="container">
       <h2 class="section-title">Rekening Tabungan</h2>
-      <p class="section-sub">Tabungan Bulanan anggota — setoran sukarela tanpa target. Setoran otomatis tercatat di Buku Besar (Dr Kas/Bank 1950 / Cr Tabungan Bulanan 15108).</p>
+      <p class="section-sub">Tabungan anggota — 4 jenis: Tahara, Kurban, Barang, Lainnya. Setoran otomatis tercatat di Buku Besar (Dr Kas/Bank 1950 / Cr akun tabungan sesuai jenis).</p>
       <div class="card" style="margin-bottom:14px">
         <h3>➕ Buka Rekening Tabungan</h3>
-        <p style="font-size:13px;color:var(--muted);margin-bottom:12px">${isStaff ? "Sebagai Bendahara/Badan Pengelola/Admin, Anda dapat membuka rekening untuk anggota lain." : "Buka rekening tabungan bulanan pribadi untuk setoran sukarela."}</p>
+        <p style="font-size:13px;color:var(--muted);margin-bottom:12px">${isStaff ? "Sebagai Bendahara/Badan Pengelola/Admin, Anda dapat membuka rekening untuk anggota lain." : "Buka rekening tabungan pribadi — pilih jenis sesuai kebutuhan."}</p>
         <form onsubmit="submitBukaTabungan(event)">
           <div class="form-grid">
             ${isStaff ? '<div class="form-group"><label>Anggota</label><select name="anggota_id" required><option value="">— pilih anggota —</option>'+anggotaOpts+'</select></div>' : '<input type="hidden" name="anggota_id" value="'+escapeHtml(currentUser.anggota_id||currentUser.id)+'">'}
-            <div class="form-group"><label>Jenis Tabungan</label><select name="jenis" required><option value="BULANAN">Tabungan Bulanan (15108)</option></select></div>
-            <div class="form-group" style="grid-column:1/-1"><label>Keterangan (opsional)</label><input type="text" name="keterangan" placeholder="contoh: tabungan rutin bulanan"></div>
+            <div class="form-group"><label>Jenis Tabungan</label><select name="jenis" required><option value="TAHARA">Tabungan Tahara (15106)</option><option value="KURBAN">Tabungan Kurban (15107)</option><option value="BARANG">Tabungan Barang (15109)</option><option value="LAINNYA">Tabungan Lainnya (15110)</option></select></div>
+            <div class="form-group" style="grid-column:1/-1"><label>Keterangan (opsional)</label><input type="text" name="keterangan" placeholder="contoh: untuk Idul Fitri / qurban sapi / beli elektronik / dll"></div>
           </div>
           <button class="btn btn-primary" type="submit">Buka Rekening</button>
         </form>
@@ -4610,7 +4621,7 @@ function pageTabunganSetoran(){
   <section class="page active">
     <div class="container">
       <h2 class="section-title">Setoran Tabungan</h2>
-      <p class="section-sub">Setoran masuk menambah saldo tabungan &amp; otomatis menulis jurnal Buku Besar (Dr Kas/Bank 1950 / Cr Tabungan Bulanan 15108).</p>
+      <p class="section-sub">Setoran masuk menambah saldo tabungan &amp; otomatis menulis jurnal Buku Besar (Dr Kas/Bank 1950 / Cr akun tabungan sesuai jenis: 15106/15107/15109/15110).</p>
       <div class="card">
         <h3>💵 Setor Tabungan</h3>
         ${vis.length ? '<form onsubmit="submitSetorTabungan(event)"><div class="form-grid"><div class="form-group" style="grid-column:1/-1"><label>Rekening</label><select name="rekening_id" required>'+opts+'</select></div><div class="form-group"><label>Tanggal</label><input type="date" name="tanggal" required value="'+todayISO+'"></div><div class="form-group"><label>Jumlah (Rp)</label><input type="number" name="jumlah" placeholder="contoh: 500000" required min="1000"></div><div class="form-group"><label>Metode</label><select name="metode" required><option value="cash">Cash</option><option value="transfer">Transfer Bank</option><option value="potong_gaji">Potong Gaji</option></select></div><div class="form-group" style="grid-column:1/-1"><label>Keterangan (opsional)</label><input type="text" name="keterangan" placeholder="setoran bulan ..."></div></div><button class="btn btn-primary" type="submit">Simpan Setoran</button></form>' : '<p style="color:var(--muted)">Tidak ada rekening aktif. Buka rekening dulu di tab Rekening Tabungan.</p>'}
@@ -4649,7 +4660,7 @@ function pageTabunganPencairan(){
   <section class="page active">
     <div class="container">
       <h2 class="section-title">Pencairan Tabungan</h2>
-      <p class="section-sub">Pencairan tabungan oleh anggota. Anggota mengajukan → Badan Pengelola approve → Bendahara cairkan + jurnal Buku Besar (Dr Tabungan Bulanan 15108 / Cr Kas-Bank 1950).</p>
+      <p class="section-sub">Pencairan tabungan oleh anggota. Anggota mengajukan → Badan Pengelola approve → Bendahara cairkan + jurnal Buku Besar (Dr akun tabungan sesuai jenis / Cr Kas-Bank 1950).</p>
       <div class="card">
         <h3>📋 Antrian Pencairan</h3>
         ${vis.length ? '<div class="table-wrap"><table class="table-fin"><thead><tr><th>Tanggal</th><th>Anggota</th><th>Jenis</th><th class="num">Jumlah</th><th>Status</th><th>Aksi</th></tr></thead><tbody>'+vis.map(row).join("")+'</tbody></table></div>' : '<p style="color:var(--muted)">Belum ada pengajuan pencairan. Ajukan dari tab Rekening Tabungan (tombol "Ajukan Pencairan").</p>'}
@@ -4667,7 +4678,7 @@ async function submitBukaTabungan(e){
   try {
     const f = e.target;
     const anggota_id = f.anggota_id.value;
-    const jenis = f.jenis.value || "BULANAN";
+    const jenis = f.jenis.value || "TAHARA";
     const ket = (f.keterangan.value || "").trim();
     if (!anggota_id) { toast("Pilih anggota.","error"); return; }
     const ag = anggotaRows().find(a => a.id === anggota_id) || {};
@@ -8407,11 +8418,14 @@ function belanjaHeroHTML(){
   var produk=belanjaProduk();
   var promoN=produk.filter(function(p){return p.promo||(Number(p.diskon)||0)>0;}).length;
   var larisN=produk.filter(function(p){return p.terlaris;}).length;
+  var liveStokBadge = (IS_LIVE && liveBelanjaProduk && liveBelanjaProduk.length)
+    ? '<span class="hs hs-live" title="Stok &amp; harga diambil langsung dari server koperasi — terupdate setiap kali Anda buka menu belanja atau setelah pesanan diproses">🔄 Stok live</span>'
+    : '';
   return '<div class="belanja-hero"><div class="hero-inner"><div class="hero-txt">'
     + '<div class="hero-eyebrow">🛒 Minimarket Koperasi Pijar Lare Blambangan</div>'
     + '<div class="hero-title">Belanja Kebutuhan Pokok, Harga Koperasi</div>'
     + '<div class="hero-sub">Sembako, minuman & kebutuhan rumah — bayar potong tabungan/gaji atau ambil di kantor. Setiap transaksi selesai otomatis tercatat di Buku Besar koperasi.</div>'
-    + '<div class="hero-stats"><span class="hs">📦 '+produk.length+' produk</span>'+(promoN?'<span class="hs hs-promo">🏷️ '+promoN+' promo</span>':'')+(larisN?'<span class="hs hs-laris">⭐ '+larisN+' terlaris</span>':'')+'</div>'
+    + '<div class="hero-stats"><span class="hs">📦 '+produk.length+' produk</span>'+(promoN?'<span class="hs hs-promo">🏷️ '+promoN+' promo</span>':'')+(larisN?'<span class="hs hs-laris">⭐ '+larisN+' terlaris</span>':'')+liveStokBadge+'</div>'
     + '</div><div class="hero-emoji">🛒</div></div></div>';
 }
 function belanjaKatalogHTML(){
