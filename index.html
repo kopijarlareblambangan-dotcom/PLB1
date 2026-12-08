@@ -4564,6 +4564,8 @@ function pageTabunganRekening(){
   const todayISO = new Date().toISOString().slice(0,10);
   const cardRek = (r) => {
     const saldo = _tgSaldoRekening(r.id);
+    const tglMulai = r.mulai_tanggal || r.created_at;
+    const nominalAwal = Number(r.target_nominal) || 0;
     const stTxt = r.status === "cair" ? '<span class="badge badge-success">Cair</span>'
       : r.status === "batal" ? '<span class="badge badge-danger">Batal</span>'
       : '<span class="badge badge-info">Aktif</span>';
@@ -4577,10 +4579,11 @@ function pageTabunganRekening(){
     return '<div class="card" style="text-align:left">'
       + '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">'
         + '<div><h3 style="margin:0">'+escapeHtml(r.nama||r.anggota_id)+'</h3>'
-        + '<div style="font-size:12px;color:var(--muted)">'+escapeHtml(r.anggota_id)+' · dibuka '+fmtTgl(r.created_at)+'</div></div>'
+        + '<div style="font-size:12px;color:var(--muted)">'+escapeHtml(r.anggota_id)+' · mulai '+fmtTgl(tglMulai)+'</div></div>'
         + '<div style="text-align:right">'+_tgBadgeClass(r.jenis)+'<div style="margin-top:4px">'+stTxt+'</div></div>'
       + '</div>'
       + '<div style="margin-top:10px;font-size:12px;color:var(--muted)">'+escapeHtml(_tgJenisLabel(r.jenis))+'</div>'
+      + (nominalAwal > 0 ? '<div style="margin-top:6px;font-size:12px;color:var(--muted)">Setoran awal: <b style="color:var(--primary)">'+fmtIDR(nominalAwal)+'</b></div>' : '')
       + '<div style="margin-top:10px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>Saldo Terkumpul</span><span><b>'+fmtIDR(saldo)+'</b></span></div></div>'
       + aksi
       + '</div>';
@@ -4597,6 +4600,8 @@ function pageTabunganRekening(){
           <div class="form-grid">
             ${isStaff ? '<div class="form-group"><label>Anggota</label><select name="anggota_id" required><option value="">— pilih anggota —</option>'+anggotaOpts+'</select></div>' : '<input type="hidden" name="anggota_id" value="'+escapeHtml(currentUser.anggota_id||currentUser.id)+'">'}
             <div class="form-group"><label>Jenis Tabungan</label><select name="jenis" required><option value="TAHARA">Tabungan Tahara (15106)</option><option value="KURBAN">Tabungan Kurban (15107)</option><option value="BARANG">Tabungan Barang (15109)</option><option value="LAINNYA">Tabungan Lainnya (15110)</option></select></div>
+            <div class="form-group"><label>Tanggal Mulai</label><input type="date" name="tanggal_mulai" required value="${todayISO}"></div>
+            <div class="form-group"><label>Setoran Awal (Rp) <span style="font-size:11px;color:var(--muted)">(opsional)</span></label><input type="number" name="nominal" min="0" step="1000" placeholder="contoh: 100000 (boleh kosong)" inputmode="numeric"></div>
             <div class="form-group" style="grid-column:1/-1"><label>Keterangan (opsional)</label><input type="text" name="keterangan" placeholder="contoh: untuk Idul Fitri / qurban sapi / beli elektronik / dll"></div>
           </div>
           <button class="btn btn-primary" type="submit">Buka Rekening</button>
@@ -4680,12 +4685,17 @@ async function submitBukaTabungan(e){
     const anggota_id = f.anggota_id.value;
     const jenis = f.jenis.value || "TAHARA";
     const ket = (f.keterangan.value || "").trim();
+    const tanggal_mulai = f.tanggal_mulai.value || new Date().toISOString().slice(0,10);
+    const nominal = Math.max(0, Math.round(Number(f.nominal.value) || 0));
     if (!anggota_id) { toast("Pilih anggota.","error"); return; }
+    if (!tanggal_mulai) { toast("Tanggal mulai wajib diisi.","error"); return; }
     const ag = anggotaRows().find(a => a.id === anggota_id) || {};
     const id = "TG-" + jenis + "-" + Date.now().toString().slice(-6);
     const rek = {
       id, anggota_id, nama: ag.nama || anggota_id, jenis,
       keterangan: ket, status: "aktif",
+      mulai_tanggal: tanggal_mulai,
+      target_nominal: nominal,
       created_at: new Date().toISOString(),
       created_by: currentUser.id
     };
@@ -4693,12 +4703,40 @@ async function submitBukaTabungan(e){
       const { error } = await sb.from("tabungan_rekening").insert(rek);
       if (error) { toast("Gagal membuka rekening: " + error.message, "error"); return; }
       liveTabunganRekening.push(rek);
-      toast("Rekening " + _tgJenisLabel(jenis) + " dibuka untuk " + (ag.nama || anggota_id) + ".","success");
+      let msg = "Rekening " + _tgJenisLabel(jenis) + " dibuka untuk " + (ag.nama || anggota_id) + " (mulai " + fmtTgl(tanggal_mulai) + ").";
+      // Setoran awal (jika nominal >= 1000) → auto-post jurnal Buku Besar
+      if (nominal >= 1000) {
+        const kpKr = _tgKpByJenis(jenis);
+        const noBukti = _tgNoBuktiSetor(jenis, anggota_id);
+        const uraian = "Setoran awal " + _tgJenisLabel(jenis) + " " + (ag.nama || anggota_id) + (ket ? (" — " + ket) : "");
+        const rows = [
+          { ku:"104", kb:"01", tanggal:tanggal_mulai, no_bukti:noBukti, uraian, kp:"1950", akun:_bbAkunNama("1950"), debet:nominal, kredit:0, sub:null, ref_anggota:anggota_id },
+          { ku:"104", kb:"01", tanggal:tanggal_mulai, no_bukti:noBukti, uraian, kp:kpKr, akun:_bbAkunNama(kpKr), debet:0, kredit:nominal, sub:null, ref_anggota:anggota_id }
+        ];
+        const jurnalOk = await _bbInsertRows(rows);
+        if (jurnalOk === false) { msg += " ⚠️ Setoran awal GAGAL tercatat di Buku Besar — catat manual di menu Setoran."; }
+        else {
+          const setId = "TS-" + Date.now().toString().slice(-8);
+          const setoran = { id:setId, rekening_id:id, anggota_id, tanggal:tanggal_mulai, jumlah:nominal, metode:"cash", keterangan:"Setoran awal saat buka rekening" + (ket?(" — "+ket):""), jurnal_id:noBukti, created_at:new Date().toISOString(), created_by:currentUser.id };
+          const { error:e2 } = await sb.from("tabungan_setoran").insert(setoran);
+          if (e2) { msg += " ⚠️ Jurnal tersimpan, tapi gagal catat setoran awal: " + e2.message; }
+          else { liveTabunganSetoran.push(setoran); msg += " Setoran awal " + fmtIDR(nominal) + " tercatat + jurnal Buku Besar."; }
+        }
+      }
+      toast(msg, "success");
     } else {
       const arr = loadArr("demo_tabungan_rekening");
       arr.push(rek);
       localStorage.setItem("demo_tabungan_rekening", JSON.stringify(arr));
-      toast("(Demo) Rekening " + _tgJenisLabel(jenis) + " dibuka.","success");
+      let msg = "(Demo) Rekening " + _tgJenisLabel(jenis) + " dibuka (mulai " + fmtTgl(tanggal_mulai) + ").";
+      if (nominal >= 1000) {
+        const arrS = loadArr("demo_tabungan_setoran");
+        const setId = "TS-" + Date.now().toString().slice(-8);
+        arrS.push({ id:setId, rekening_id:id, anggota_id, tanggal:tanggal_mulai, jumlah:nominal, metode:"cash", keterangan:"Setoran awal saat buka rekening" + (ket?(" — "+ket):""), jurnal_id:_tgNoBuktiSetor(jenis,anggota_id), created_at:new Date().toISOString(), created_by:currentUser.id });
+        localStorage.setItem("demo_tabungan_setoran", JSON.stringify(arrS));
+        msg += " Setoran awal " + fmtIDR(nominal) + " tercatat.";
+      }
+      toast(msg, "success");
     }
     f.reset();
     await syncFromSupabase(true);
