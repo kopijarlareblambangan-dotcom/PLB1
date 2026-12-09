@@ -5895,14 +5895,14 @@ function pageAdmin(){
           <div class="form-group">
             <label>API Key Gemini</label>
             <div style="display:flex;gap:6px">
-              <input type="password" id="adm_ai_key" placeholder="AIza… (kosongkan utk pertahankan key lama)" style="flex:1">
+              <input type="password" id="adm_ai_key" value="${geminiKey()?escapeHtml(geminiKey()):''}" placeholder="AIza… (ketik untuk mengganti key)" style="flex:1" autocomplete="off" spellcheck="false">
               <button class="btn btn-ghost btn-sm" type="button" onclick="toggleAdmAiKey(this)">👁</button>
             </div>
-            <small style="color:var(--muted);display:block;margin-top:4px">Dapatkan gratis di <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio → API Key</a>.</small>
+            <small style="color:var(--muted);display:block;margin-top:4px">${geminiKey()?'✅ <b>Key sudah tersimpan permanen</b> — terisi di kolom (bertanda titik). Klik 👁 untuk melihat, atau hapus isian &amp; ketik yang baru lalu Simpan untuk mengganti.':'Belum ada key tersimpan. Dapatkan gratis di <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio → API Key</a>.'}</small>
           </div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-          <button class="btn btn-primary" onclick="saveAdminAiSettings()">💾 Simpan (Shared)</button>
+          <button class="btn btn-primary" id="adm_ai_save_btn" onclick="saveAdminAiSettings()">💾 Simpan (Shared)</button>
           <button class="btn btn-ghost" id="adm_ai_test_btn" onclick="testAdminAi()">Test Koneksi</button>
         </div>
       </div>
@@ -5954,19 +5954,40 @@ async function saveAdminAiSettings(){
   let kVal=kIn.trim(); if(!kVal){ kVal=geminiKey(); }
   if(!kVal){ toast("Isi API key Gemini dulu.","error"); return; }
   if(IS_LIVE && sb){
+    const btn=$("adm_ai_save_btn")||null; if(btn){ btn.disabled=true; btn.textContent="Menyimpan…"; }
     try{
+      // 1) UPSERT ke tabel settings — RLS policy 'settings_write_admin' butuh profiles.role='admin'
       for(const [key,val] of [["gemini_api_key",kVal],["gemini_model",m]]){
-        const { error } = await sb.from("settings").upsert({ key, value: val }, { onConflict: "key" });
+        const { data:up, error } = await sb.from("settings").upsert({ key, value: val }, { onConflict: "key" });
         if(error) throw error;
+        // V3.60.28: RLS denial mengembalikan data null/[] tanpa error — tangkap eksplisit
+        // supaya admin tidak melihat toast "sukses" padahal key tidak tersimpan.
+        if(!up || (Array.isArray(up) && up.length===0))
+          throw new Error("Penyimpanan ditolak server (data kosong). Kemungkinan: akun Anda bukan admin di tabel profiles, atau policy 'settings_write_admin' belum aktif di tabel settings.");
       }
+      // 2) READ-BACK VERIFICATION — pastikan key BENAR-BENAR tersimpan permanen di DB,
+      //    bukan hanya di memori. Ini jaminan "tersimpan permanen" yang diminta.
+      const { data:rb, error:rbe } = await sb.from("settings").select("value").eq("key","gemini_api_key").limit(1);
+      if(rbe) throw new Error("Gagal verifikasi baca-ulang: "+(rbe.message||rbe));
+      const rbVal = (rb && rb[0] && String(rb[0].value||"").trim()) || "";
+      if(rbVal !== kVal)
+        throw new Error("Key TIDAK tersimpan permanen — nilai di DB ('"+rbVal.slice(0,6)+"…') ≠ input. Periksa RLS policy 'settings_write_admin' & pastikan profiles.role='admin' untuk akun Anda.");
+
+      // 3) Sukses terverifikasi: update memori + mirror ke localStorage (cache per-browser,
+      //    fallback bila load Supabase lambat/saat offline). Bukan sumber kebenaran — DB adalah.
       SHARED_GEMINI_KEY=kVal; SHARED_GEMINI_MODEL=m;
-      toast("✅ Pengaturan AI Gemini disimpan — semua anggota kini memakai key ini.","success");
+      try{ localStorage.setItem("kp_gemini_key", kVal); localStorage.setItem("kp_gemini_model", m); }catch(_){}
+      // V3.60.28: invalidasi cache tabel settings (sbc_settings, TTL 5menit) supaya sync
+      // berikutnya menarik nilai baru dari DB, bukan array settings lama yang masih kosong.
+      try{ localStorage.removeItem(SB_CACHE_PREFIX+"settings"); }catch(_){}
+      toast("✅ Tersimpan permanen di Supabase — terverifikasi via baca-ulang. Semua anggota kini memakai key ini.","success",7000);
       renderPage("admin");
-    }catch(err){ toast("Gagal simpan: "+(err.message||err),"error"); }
+    }catch(err){ toast("Gagal simpan permanen: "+(err.message||err),"error",9000); }
+    finally{ if(btn){ btn.disabled=false; btn.textContent="💾 Simpan (Shared)"; } }
   } else {
     localStorage.setItem("kp_gemini_key", kVal); localStorage.setItem("kp_gemini_model", m);
     SHARED_GEMINI_KEY=kVal; SHARED_GEMINI_MODEL=m;
-    toast("(Demo) Pengaturan AI Gemini disimpan (lokal browser).","success");
+    toast("(Demo) Pengaturan AI Gemini disimpan permanen (lokal browser).","success");
     renderPage("admin");
   }
 }
