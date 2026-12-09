@@ -5956,14 +5956,20 @@ async function saveAdminAiSettings(){
   if(IS_LIVE && sb){
     const btn=$("adm_ai_save_btn")||null; if(btn){ btn.disabled=true; btn.textContent="Menyimpan…"; }
     try{
-      // 1) UPSERT ke tabel settings — RLS policy 'settings_write_admin' butuh profiles.role='admin'
+      // 1) UPSERT ke tabel settings. Policy (v3.60.29): hanya admin (profiles.role='admin')
+      //    yang boleh tulis; semua pengguna boleh baca.
+      //    PENTING: supabase-js v2 upsert KADANG mengembalikan data=null (HTTP 204 /
+      //    Prefer: return=minimal) WALAU TULIS BERHASIL. Jadi jangan pernah anggap
+      //    "data kosong" = gagal — itu false positive yang menyebabkan toast "GAGAL SIMPAN"
+      //    padahal key sebenarnya sudah tertulis. Penentu kebenaran adalah baca-ulang (langkah 2).
       for(const [key,val] of [["gemini_api_key",kVal],["gemini_model",m]]){
-        const { data:up, error } = await sb.from("settings").upsert({ key, value: val }, { onConflict: "key" });
-        if(error) throw error;
-        // V3.60.28: RLS denial mengembalikan data null/[] tanpa error — tangkap eksplisit
-        // supaya admin tidak melihat toast "sukses" padahal key tidak tersimpan.
-        if(!up || (Array.isArray(up) && up.length===0))
-          throw new Error("Penyimpanan ditolak server (data kosong). Kemungkinan: akun Anda bukan admin di tabel profiles, atau policy 'settings_write_admin' belum aktif di tabel settings.");
+        const { error } = await sb.from("settings").upsert({ key, value: val }, { onConflict: "key" });
+        if(error){
+          const msg = String(error.message||error);
+          if(/row-level security|42501|permission denied|jwt|401/i.test(msg))
+            throw new Error("Penyimpanan ditolak RLS — akun Anda tidak terverifikasi admin atau sesi login sudah habis. Refresh halaman, login ulang sebagai Admin, lalu klik Simpan lagi. (Detail: "+msg.slice(0,80)+")");
+          throw new Error("Upsert gagal: "+msg);
+        }
       }
       // 2) READ-BACK VERIFICATION — pastikan key BENAR-BENAR tersimpan permanen di DB,
       //    bukan hanya di memori. Ini jaminan "tersimpan permanen" yang diminta.
