@@ -4449,7 +4449,7 @@ function convTglBuku(v, tahun){
   if (!dd || !mm) return "";
   return `${tahun}-${mm}-${dd}`;
 }
-var _menuTab={bukubesar:"upload",pinjaman:"blanko",tabungan:"rekening"};
+var _menuTab={bukubesar:"upload",pinjaman:"blanko",tabungan:"pengajuan"};
 function _menuTabsBar(key,tabs,pageKey){
   return '<div class="belanja-tabs" style="margin-bottom:14px">'+tabs.map(function(t){
     return '<button class="belanja-tab '+(_menuTab[key]===t[0]?"active":"")+'" onclick="_menuTab.'+key+'=\''+t[0]+'\';renderPage(\''+pageKey+'\')">'+t[1]+'</button>';
@@ -4472,11 +4472,20 @@ function pageBukuBesar(){
   return '<section class="page active"><div class="container">'+_menuTabsBar("bukubesar",tabs,"bukubesar")+_stripPageWrap(body)+'</div></section>';
 }
 /* ============================================================
-   MENU TABUNGAN — Tahara, Kurban, Barang, Lainnya
-   V3.66: tabungan anggota (4 jenis), auto-jurnal Buku Besar,
-   pencairan 2-tahap (Badan Pengelola -> Bendahara), auto-reload.
+   MENU TABUNGAN — PENGAJUAN + POTONG OTOMATIS
+   V3.67: Tabungan = PENGAJUAN (bukan langsung jadi rekening).
+   Alur: anggota/pegawai ajukan (jenis, rupiah per pemotongan,
+   tanggal mulai, kategori pemohon) → Manager approve →
+   Bendahara approve → status AKTIF → potong otomatis:
+     • Pegawai     : tanggal 25 tiap bulan
+     • Non-pegawai  : tanggal 5 bulan berikutnya (N+1)
+   Nominal potongan = rupiah yang diajukan pemohon.
+   Setiap potongan auto-jurnal: Dr Kas 1950 / Cr akun tabungan.
    COA: 15106=Tahara, 15107=Kurban, 15109=Barang, 15110=Lainnya.
-        (15108=Tabungan Bulanan tetap di CHART_OF_ACCOUNTS untuk data lama.)
+   Kolom DB (migration v37, fallback tanpa migrasi lihat _tgKategoriOf):
+     status: pengajuan → disetujui_manager → aktif / ditolak / batal
+     angsuran_bulanan = rupiah per pemotongan
+     keterangan prefix [PEGAWAI]/[BUKAN_PEGAWAI] (fallback pra-migrasi)
    ============================================================ */
 
 /* --- accessor data (LIVE / DEMO) --- */
@@ -4530,84 +4539,176 @@ function _tgNoBuktiSetor(jenis, anggota_id){
 }
 function _tgNoBuktiCair(jenis, anggota_id){
   const d = new Date();
-  const pad = n => String(n).padStart(2, "0");
+  const pad = n => String(n.padStart ? n : String(n).padStart(2, "0"));
   const stamp = d.getFullYear() + pad(d.getMonth()+1) + pad(d.getDate()) + pad(d.getHours()) + pad(d.getMinutes());
   return "PC-" + (jenis || "TH") + "-" + (anggota_id || "X") + "-" + stamp;
+}
+/* --- V3.67: kategori pemohon (pegawai / bukan_pegawai) ---
+   Kolom DB `kategori_pemohon` (migration v37). Fallback pra-migrasi:
+   disandikan di prefix keterangan [PEGAWAI] / [BUKAN_PEGAWAI]. */
+function _tgKategoriOf(r){
+  if (r.kategori_pemohon) return String(r.kategori_pemohon) === "pegawai" ? "pegawai" : "bukan_pegawai";
+  const k = String(r.keterangan || "");
+  if (k.indexOf("[BUKAN_PEGAWAI]") === 0) return "bukan_pegawai";
+  if (k.indexOf("[PEGAWAI]") === 0) return "pegawai";
+  return "pegawai"; // default aman: potong tanggal 25
+}
+function _tgKategoriLabel(kat){
+  return kat === "bukan_pegawai" ? "Non-Pegawai" : "Pegawai";
+}
+function _tgKetPrefix(kat){
+  return kat === "bukan_pegawai" ? "[BUKAN_PEGAWAI] " : "[PEGAWAI] ";
+}
+function _tgKetStrip(k){
+  return String(k || "").replace(/^\[(PEGAWAI|BUKAN_PEGAWAI)\]\s*/, "");
+}
+/* --- V3.67: tanggal jatuh tempo potongan berikutnya ---
+   Pegawai: tanggal 25 tiap bulan (mulai bulan tanggal_mulai).
+   Non-pegawai: tanggal 5 bulan berikutnya (N+1) dari tanggal_mulai.
+   refDate = tanggal potong terakhir (untuk hitung berikutnya). */
+function _tgNextPotong(kat, mulaiISO, refISO){
+  const mulai = new Date(mulaiISO + "T00:00:00");
+  if (isNaN(mulai)) return null;
+  let base;
+  if (refISO){
+    const ref = new Date(refISO + "T00:00:00");
+    if (!isNaN(ref) && ref >= mulai) base = ref; else base = mulai;
+  } else base = mulai;
+  if (kat === "bukan_pegawai"){
+    // tanggal 5 bulan berikutnya (N+1) dari base
+    const d = new Date(base.getFullYear(), base.getMonth()+1, 5);
+    if (base.getDate() >= 5) d.setMonth(d.getMonth()+1);
+    return d.toISOString().slice(0,10);
+  }
+  // pegawai: tanggal 25
+  const d = new Date(base.getFullYear(), base.getMonth(), 25);
+  if (base.getDate() >= 25) d.setMonth(d.getMonth()+1);
+  return d.toISOString().slice(0,10);
+}
+/* tanggal potong pertama saat pengajuan disetujui */
+function _tgFirstPotong(kat, mulaiISO){
+  const mulai = new Date(mulaiISO + "T00:00:00");
+  if (isNaN(mulai)) return null;
+  if (kat === "bukan_pegawai"){
+    // pertama: tgl 5 bulan berikutnya (N+1). Jika mulai < tgl 5 bulan ini, tgl 5 bulan ini.
+    if (mulai.getDate() < 5) return new Date(mulai.getFullYear(), mulai.getMonth(), 5).toISOString().slice(0,10);
+    return new Date(mulai.getFullYear(), mulai.getMonth()+1, 5).toISOString().slice(0,10);
+  }
+  // pegawai: pertama tgl 25. Jika mulai < 25 bulan ini → tgl 25 bulan ini.
+  if (mulai.getDate() < 25) return new Date(mulai.getFullYear(), mulai.getMonth(), 25).toISOString().slice(0,10);
+  return new Date(mulai.getFullYear(), mulai.getMonth()+1, 25).toISOString().slice(0,10);
+}
+/* --- V3.67: label & badge status pengajuan --- */
+function _tgStatusLabel(st){
+  if (st === "ditolak") return "Ditolak";
+  if (st === "batal") return "Dibatalkan";
+  if (st === "aktif") return "Aktif (auto-potong)";
+  if (st === "cair") return "Cair";
+  if (st === "disetujui_manager") return "Disetujui Manager — menunggu Bendahara";
+  return "Pengajuan — menunggu Manager";
+}
+function _tgStatusBadge(st){
+  if (st === "ditolak") return '<span class="badge badge-danger">Ditolak</span>';
+  if (st === "batal") return '<span class="badge badge-danger">Dibatalkan</span>';
+  if (st === "aktif") return '<span class="badge badge-success">Aktif</span>';
+  if (st === "cair") return '<span class="badge badge-success">Cair</span>';
+  if (st === "disetujui_manager") return '<span class="badge" style="background:#2563eb;color:#fff">✓ Manager</span>';
+  return '<span class="badge" style="background:#f59e0b;color:#fff">Pengajuan</span>';
+}
+/* --- V3.67: status alur pengajuan dari row rekening ---
+   Baris lama (status aktif/cair/batal, tanpa kolom approval) dipetakan
+   ke alur baru supaya kompatibel: 'aktif' lama tetap dianggap aktif. */
+function _tgFlowStatus(r){
+  const st = String(r.status || "");
+  if (st === "pengajuan" || st === "disetujui_manager" || st === "ditolak" || st === "batal" || st === "cair") return st;
+  if (st === "aktif") {
+    // cek apakah row baru pakai kolom approval (pra/pasca migrasi v37)
+    if (r.manager_approved_by && !r.bendahara_approved_by) return "disetujui_manager";
+    return "aktif";
+  }
+  return st || "pengajuan";
+}
+/* rupiah per pemotongan: kolom angsuran_bulanan (v37) — fallback angsuran_bulanan lama / target_nominal */
+function _tgRupiahOf(r){
+  const a = Number(r.angsuran_bulanan) || 0;
+  if (a > 0) return a;
+  return Number(r.target_nominal) || 0;
 }
 
 /* --- Page router --- */
 function pageTabungan(){
-  if (!currentUser) return pageGate("Tabungan", "Silakan masuk untuk mengakses menu Tabungan (Tahara, Kurban, Barang, Lainnya).");
+  if (!currentUser) return pageGate("Tabungan", "Silakan masuk untuk mengakses menu Tabungan (pengajuan + potong otomatis).");
   var tabs = [
-    ["rekening", "\u{1F4CB} Rekening Tabungan"],
+    ["pengajuan", "\u{1F4E6} Pengajuan"],
     ["setoran",  "\u{1F4B5} Setoran"],
     ["pencairan","\u{1F4B8} Pencairan"]
   ];
-  if (!_menuTab.tabungan) _menuTab.tabungan = "rekening";
+  if (!_menuTab.tabungan) _menuTab.tabungan = "pengajuan";
   var body;
   if (_menuTab.tabungan === "setoran") body = pageTabunganSetoran();
   else if (_menuTab.tabungan === "pencairan") body = pageTabunganPencairan();
-  else body = pageTabunganRekening();
+  else body = pageTabunganPengajuan();
   return '<section class="page active"><div class="container">'
     + _menuTabsBar("tabungan", tabs, "tabungan")
     + _stripPageWrap(body)
     + '</div></section>';
 }
 
-/* --- Tab: Rekening (list + buka rekening) --- */
-function pageTabunganRekening(){
-  const isStaff = currentUser && ["bendahara","manager","admin"].includes(currentUser.role);
+/* --- Tab: Pengajuan (form + antrian approval) --- */
+function pageTabunganPengajuan(){
+  const isMgr = currentUser && ["manager","admin"].includes(currentUser.role);
+  const isBend = currentUser && ["bendahara","admin"].includes(currentUser.role);
+  const isStaff = isMgr || isBend;
   const all = tabunganRekeningRows().slice().sort((a,b) => new Date(b.created_at||0) - new Date(a.created_at||0));
-  const mine = all.filter(r => !isStaff || String(r.anggota_id) === String(currentUser.anggota_id || currentUser.id));
-  const list = isStaff ? all : mine;
+  const vis = all.filter(r => isStaff || String(r.anggota_id) === String(currentUser.anggota_id || currentUser.id));
   const anggotaOpts = anggotaRows().map(a => '<option value="'+escapeHtml(a.id)+'">'+escapeHtml(a.id)+' — '+escapeHtml(a.nama)+'</option>').join("");
   const todayISO = new Date().toISOString().slice(0,10);
+  const countByStatus = (st) => vis.filter(r => _tgFlowStatus(r) === st).length;
   const cardRek = (r) => {
     const saldo = _tgSaldoRekening(r.id);
-    const tglMulai = r.mulai_tanggal || r.created_at;
-    const nominalAwal = Number(r.target_nominal) || 0;
-    const stTxt = r.status === "cair" ? '<span class="badge badge-success">Cair</span>'
-      : r.status === "batal" ? '<span class="badge badge-danger">Batal</span>'
-      : '<span class="badge badge-info">Aktif</span>';
-    const aksi = (r.status === "aktif")
-      ? '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">'
-        + '<button class="btn btn-primary btn-sm" onclick="_menuTab.tabungan=\'setoran\';_tgSetorRek=\''+escapeHtml(r.id)+'\';renderPage(\'tabungan\')">💵 Setor</button>'
-        + '<button class="btn btn-warning btn-sm" onclick="_tgAjukanCair(\''+escapeHtml(r.id)+'\')">🏧 Ajukan Pencairan</button>'
-        + (isStaff ? ' <button class="btn btn-ghost btn-sm" onclick="_tgBatalRek(\''+escapeHtml(r.id)+'\')" title="Batalkan rekening">✕ Batal</button>' : '')
-        + '</div>'
-      : '';
+    const kat = _tgKategoriOf(r);
+    const nominal = _tgRupiahOf(r);
+    const stFlow = _tgFlowStatus(r);
+    const tglMulai = r.mulai_tanggal || (r.created_at||"").slice(0,10);
+    const nextPotong = stFlow === "aktif" ? _tgNextPotong(kat, tglMulai, null) : null;
+    const aksi = [];
+    if (stFlow === "pengajuan" && isMgr) aksi.push('<button class="btn btn-success btn-sm" onclick="_tgApproveMgrPengajuan(\''+escapeHtml(r.id)+'\')">✓ Setujui (Manager)</button>');
+    if (stFlow === "disetujui_manager" && isBend) aksi.push('<button class="btn btn-primary btn-sm" onclick="_tgApproveBendPengajuan(\''+escapeHtml(r.id)+'\')">✓ Setujui (Bendahara) → Aktif</button>');
+    if ((stFlow === "pengajuan" || stFlow === "disetujui_manager") && (isMgr || isBend)) aksi.push('<button class="btn btn-danger btn-sm" onclick="_tgRejectPengajuan(\''+escapeHtml(r.id)+'\')">✕ Tolak</button>');
+    if (stFlow === "aktif") aksi.push('<button class="btn btn-primary btn-sm" onclick="_menuTab.tabungan=\'setoran\';_tgSetorRek=\''+escapeHtml(r.id)+'\';renderPage(\'tabungan\')">💵 Setor Manual</button>');
     return '<div class="card" style="text-align:left">'
       + '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">'
         + '<div><h3 style="margin:0">'+escapeHtml(r.nama||r.anggota_id)+'</h3>'
         + '<div style="font-size:12px;color:var(--muted)">'+escapeHtml(r.anggota_id)+' · mulai '+fmtTgl(tglMulai)+'</div></div>'
-        + '<div style="text-align:right">'+_tgBadgeClass(r.jenis)+'<div style="margin-top:4px">'+stTxt+'</div></div>'
+        + '<div style="text-align:right">'+_tgBadgeClass(r.jenis)+'<div style="margin-top:4px">'+_tgStatusBadge(stFlow)+'</div></div>'
       + '</div>'
-      + '<div style="margin-top:10px;font-size:12px;color:var(--muted)">'+escapeHtml(_tgJenisLabel(r.jenis))+'</div>'
-      + (nominalAwal > 0 ? '<div style="margin-top:6px;font-size:12px;color:var(--muted)">Setoran awal: <b style="color:var(--primary)">'+fmtIDR(nominalAwal)+'</b></div>' : '')
+      + '<div style="margin-top:10px;font-size:12px;color:var(--muted)">'+escapeHtml(_tgJenisLabel(r.jenis))+' · '+_tgKategoriLabel(kat)+' · Rp '+fmtIDR(nominal)+' / pemotongan</div>'
+      + (nextPotong ? '<div style="margin-top:6px;font-size:12px;color:var(--muted)">Potong berikutnya: <b>'+fmtTgl(nextPotong)+'</b> ('+(kat==="pegawai"?"tgl 25":"tgl 5 N+1")+')</div>' : '')
       + '<div style="margin-top:10px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>Saldo Terkumpul</span><span><b>'+fmtIDR(saldo)+'</b></span></div></div>'
-      + aksi
+      + (aksi.length ? '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">'+aksi.join(" ")+'</div>' : '')
       + '</div>';
   };
   return `
   <section class="page active">
     <div class="container">
-      <h2 class="section-title">Rekening Tabungan</h2>
-      <p class="section-sub">Tabungan anggota — 4 jenis: Tahara, Kurban, Barang, Lainnya. Setoran otomatis tercatat di Buku Besar (Dr Kas/Bank 1950 / Cr akun tabungan sesuai jenis).</p>
+      <h2 class="section-title">Pengajuan Tabungan</h2>
+      <p class="section-sub">Anggota mengajukan tabungan (jenis, rupiah per pemotongan, tanggal mulai) → approval Manager → approval Bendahara → aktif. Sistem otomatis memotong tiap tanggal 25 (pegawai) / tanggal 5 bulan berikutnya (non-pegawai) sesuai rupiah pemohon.</p>
       <div class="card" style="margin-bottom:14px">
-        <h3>➕ Buka Rekening Tabungan</h3>
-        <p style="font-size:13px;color:var(--muted);margin-bottom:12px">${isStaff ? "Sebagai Bendahara/Badan Pengelola/Admin, Anda dapat membuka rekening untuk anggota lain." : "Buka rekening tabungan pribadi — pilih jenis sesuai kebutuhan."}</p>
-        <form onsubmit="submitBukaTabungan(event)">
+        <h3>➕ Ajukan Tabungan</h3>
+        <p style="font-size:13px;color:var(--muted);margin-bottom:12px">${isStaff ? "Sebagai staf, Anda bisa mengajukan atas nama anggota lain." : "Pengajuan tabungan pribadi — akan diproses Manager lalu Bendahara."}</p>
+        <form onsubmit="submitAjukanTabungan(event)">
           <div class="form-grid">
             ${isStaff ? '<div class="form-group"><label>Anggota</label><select name="anggota_id" required><option value="">— pilih anggota —</option>'+anggotaOpts+'</select></div>' : '<input type="hidden" name="anggota_id" value="'+escapeHtml(currentUser.anggota_id||currentUser.id)+'">'}
             <div class="form-group"><label>Jenis Tabungan</label><select name="jenis" required><option value="TAHARA">Tabungan Tahara (15106)</option><option value="KURBAN">Tabungan Kurban (15107)</option><option value="BARANG">Tabungan Barang (15109)</option><option value="LAINNYA">Tabungan Lainnya (15110)</option></select></div>
+            <div class="form-group"><label>Rupiah per Pemotongan (Rp)</label><input type="number" name="nominal" required min="1000" step="1000" placeholder="contoh: 100000" inputmode="numeric"></div>
             <div class="form-group"><label>Tanggal Mulai</label><input type="date" name="tanggal_mulai" required value="${todayISO}"></div>
-            <div class="form-group"><label>Setoran Awal (Rp) <span style="font-size:11px;color:var(--muted)">(opsional)</span></label><input type="number" name="nominal" min="0" step="1000" placeholder="contoh: 100000 (boleh kosong)" inputmode="numeric"></div>
+            <div class="form-group"><label>Kategori Pemohon</label><select name="kategori" required><option value="pegawai">Pegawai (potong tgl 25)</option><option value="bukan_pegawai">Non-Pegawai (potong tgl 5 N+1)</option></select></div>
             <div class="form-group" style="grid-column:1/-1"><label>Keterangan (opsional)</label><input type="text" name="keterangan" placeholder="contoh: untuk Idul Fitri / qurban sapi / beli elektronik / dll"></div>
           </div>
-          <button class="btn btn-primary" type="submit">Buka Rekening</button>
+          <button class="btn btn-primary" type="submit">Ajukan Pengajuan</button>
         </form>
       </div>
-      ${list.length ? '<div class="card-grid">'+list.map(cardRek).join("")+'</div>' : '<div class="card"><p style="color:var(--muted)">Belum ada rekening tabungan. Buka rekening pertama Anda di form di atas.</p></div>'}
+      ${vis.length ? '<div class="card-grid">'+vis.map(cardRek).join("")+'</div>' : '<div class="card"><p style="color:var(--muted)">Belum ada pengajuan tabungan. Ajukan lewat form di atas.</p></div>'}
     </div>
   </section>`;
 }
@@ -4626,7 +4727,7 @@ function pageTabunganSetoran(){
   <section class="page active">
     <div class="container">
       <h2 class="section-title">Setoran Tabungan</h2>
-      <p class="section-sub">Setoran masuk menambah saldo tabungan &amp; otomatis menulis jurnal Buku Besar (Dr Kas/Bank 1950 / Cr akun tabungan sesuai jenis: 15106/15107/15109/15110).</p>
+      <p class="section-sub">Setoran manual (di luar potongan otomatis). Setoran masuk menambah saldo tabungan &amp; otomatis menulis jurnal Buku Besar (Dr Kas/Bank 1950 / Cr akun tabungan sesuai jenis: 15106/15107/15109/15110). Potongan otomatis (tgl 25 / tgl 5 N+1) tercatat di sini dengan metode "potong_otomatis".</p>
       <div class="card">
         <h3>💵 Setor Tabungan</h3>
         ${vis.length ? '<form onsubmit="submitSetorTabungan(event)"><div class="form-grid"><div class="form-group" style="grid-column:1/-1"><label>Rekening</label><select name="rekening_id" required>'+opts+'</select></div><div class="form-group"><label>Tanggal</label><input type="date" name="tanggal" required value="'+todayISO+'"></div><div class="form-group"><label>Jumlah (Rp)</label><input type="number" name="jumlah" placeholder="contoh: 500000" required min="1000"></div><div class="form-group"><label>Metode</label><select name="metode" required><option value="cash">Cash</option><option value="transfer">Transfer Bank</option><option value="potong_gaji">Potong Gaji</option></select></div><div class="form-group" style="grid-column:1/-1"><label>Keterangan (opsional)</label><input type="text" name="keterangan" placeholder="setoran bulan ..."></div></div><button class="btn btn-primary" type="submit">Simpan Setoran</button></form>' : '<p style="color:var(--muted)">Tidak ada rekening aktif. Buka rekening dulu di tab Rekening Tabungan.</p>'}
@@ -4649,13 +4750,13 @@ function pageTabunganPencairan(){
   const badge = (st, mgrOK) => st === "cair" ? '<span class="badge badge-success">✓ Cair</span>'
     : st === "ditolak" ? '<span class="badge badge-danger">Ditolak</span>'
     : st === "disetujui" ? '<span class="badge badge-success">✓ Bendahara OK · Cair</span>'
-    : mgrOK ? '<span class="badge badge-info">✓ Badan Pengelola · Menunggu Bendahara</span>'
-    : '<span class="badge" style="background:#f59e0b;color:#fff">Menunggu Badan Pengelola</span>';
+    : mgrOK ? '<span class="badge badge-info">✓ Manager · Menunggu Bendahara</span>'
+    : '<span class="badge" style="background:#f59e0b;color:#fff">Menunggu Manager</span>';
   const row = (p) => {
     const r = tabunganRekeningRows().find(x => String(x.id) === String(p.rekening_id));
     const mgrOK = !!p.manager_approved_by;
     const aksi = (p.status === "diajukan")
-      ? (isMgr ? '<button class="btn btn-success btn-sm" onclick="_tgApproveMgr('+p.id+')">Setujui (Badan Pengelola)</button> ' : '')
+      ? (isMgr ? '<button class="btn btn-success btn-sm" onclick="_tgApproveMgr('+p.id+')">Setujui (Manager)</button> ' : '')
         + (isBend && mgrOK ? '<button class="btn btn-primary btn-sm" onclick="_tgApproveBend('+p.id+')">Cairkan</button> ' : '')
         + (isMgr || isBend ? '<button class="btn btn-danger btn-sm" onclick="_tgRejectCair('+p.id+')">Tolak</button>' : '')
       : '';
@@ -4665,7 +4766,7 @@ function pageTabunganPencairan(){
   <section class="page active">
     <div class="container">
       <h2 class="section-title">Pencairan Tabungan</h2>
-      <p class="section-sub">Pencairan tabungan oleh anggota. Anggota mengajukan → Badan Pengelola approve → Bendahara cairkan + jurnal Buku Besar (Dr akun tabungan sesuai jenis / Cr Kas-Bank 1950).</p>
+      <p class="section-sub">Pencairan tabungan oleh anggota. Anggota mengajukan → Manager approve → Bendahara cairkan + jurnal Buku Besar (Dr akun tabungan sesuai jenis / Cr Kas-Bank 1950).</p>
       <div class="card">
         <h3>📋 Antrian Pencairan</h3>
         ${vis.length ? '<div class="table-wrap"><table class="table-fin"><thead><tr><th>Tanggal</th><th>Anggota</th><th>Jenis</th><th class="num">Jumlah</th><th>Status</th><th>Aksi</th></tr></thead><tbody>'+vis.map(row).join("")+'</tbody></table></div>' : '<p style="color:var(--muted)">Belum ada pengajuan pencairan. Ajukan dari tab Rekening Tabungan (tombol "Ajukan Pencairan").</p>'}
@@ -4674,9 +4775,9 @@ function pageTabunganPencairan(){
   </section>`;
 }
 
-/* --- Handler: buka rekening --- */
+/* --- Handler: ajukan tabungan (V3.67) --- */
 let _tgBukaBusy = false;
-async function submitBukaTabungan(e){
+async function submitAjukanTabungan(e){
   e.preventDefault();
   if (_tgBukaBusy) return;
   _tgBukaBusy = true;
@@ -4684,64 +4785,127 @@ async function submitBukaTabungan(e){
     const f = e.target;
     const anggota_id = f.anggota_id.value;
     const jenis = f.jenis.value || "TAHARA";
-    const ket = (f.keterangan.value || "").trim();
+    const kat = f.kategori.value === "bukan_pegawai" ? "bukan_pegawai" : "pegawai";
     const tanggal_mulai = f.tanggal_mulai.value || new Date().toISOString().slice(0,10);
     const nominal = Math.max(0, Math.round(Number(f.nominal.value) || 0));
+    let ket = (f.keterangan.value || "").trim();
     if (!anggota_id) { toast("Pilih anggota.","error"); return; }
     if (!tanggal_mulai) { toast("Tanggal mulai wajib diisi.","error"); return; }
+    if (nominal < 1000) { toast("Rupiah per pemotongan minimal Rp 1.000.","error"); return; }
     const ag = anggotaRows().find(a => a.id === anggota_id) || {};
     const id = "TG-" + jenis + "-" + Date.now().toString().slice(-6);
     const rek = {
       id, anggota_id, nama: ag.nama || anggota_id, jenis,
-      keterangan: ket, status: "aktif",
+      status: "pengajuan",
       mulai_tanggal: tanggal_mulai,
-      target_nominal: nominal,
+      angsuran_bulanan: nominal,
+      keterangan: _tgKetPrefix(kat) + ket,
       created_at: new Date().toISOString(),
       created_by: currentUser.id
     };
     if (IS_LIVE && sb) {
       const { error } = await sb.from("tabungan_rekening").insert(rek);
-      if (error) { toast("Gagal membuka rekening: " + error.message, "error"); return; }
+      if (error) { toast("Gagal mengajukan: " + error.message, "error"); return; }
       liveTabunganRekening.push(rek);
-      let msg = "Rekening " + _tgJenisLabel(jenis) + " dibuka untuk " + (ag.nama || anggota_id) + " (mulai " + fmtTgl(tanggal_mulai) + ").";
-      // Setoran awal (jika nominal >= 1000) → auto-post jurnal Buku Besar
-      if (nominal >= 1000) {
-        const kpKr = _tgKpByJenis(jenis);
-        const noBukti = _tgNoBuktiSetor(jenis, anggota_id);
-        const uraian = "Setoran awal " + _tgJenisLabel(jenis) + " " + (ag.nama || anggota_id) + (ket ? (" — " + ket) : "");
-        const rows = [
-          { ku:"104", kb:"01", tanggal:tanggal_mulai, no_bukti:noBukti, uraian, kp:"1950", akun:_bbAkunNama("1950"), debet:nominal, kredit:0, sub:null, ref_anggota:anggota_id },
-          { ku:"104", kb:"01", tanggal:tanggal_mulai, no_bukti:noBukti, uraian, kp:kpKr, akun:_bbAkunNama(kpKr), debet:0, kredit:nominal, sub:null, ref_anggota:anggota_id }
-        ];
-        const jurnalOk = await _bbInsertRows(rows);
-        if (jurnalOk === false) { msg += " ⚠️ Setoran awal GAGAL tercatat di Buku Besar — catat manual di menu Setoran."; }
-        else {
-          const setId = "TS-" + Date.now().toString().slice(-8);
-          const setoran = { id:setId, rekening_id:id, anggota_id, tanggal:tanggal_mulai, jumlah:nominal, metode:"cash", keterangan:"Setoran awal saat buka rekening" + (ket?(" — "+ket):""), jurnal_id:noBukti, created_at:new Date().toISOString(), created_by:currentUser.id };
-          const { error:e2 } = await sb.from("tabungan_setoran").insert(setoran);
-          if (e2) { msg += " ⚠️ Jurnal tersimpan, tapi gagal catat setoran awal: " + e2.message; }
-          else { liveTabunganSetoran.push(setoran); msg += " Setoran awal " + fmtIDR(nominal) + " tercatat + jurnal Buku Besar."; }
-        }
-      }
-      toast(msg, "success");
+      toast("Pengajuan " + _tgJenisLabel(jenis) + " diajukan — " + fmtIDR(nominal) + "/potong (" + _tgKategoriLabel(kat) + ", mulai " + fmtTgl(tanggal_mulai) + "). Menunggu Manager.","success");
     } else {
       const arr = loadArr("demo_tabungan_rekening");
       arr.push(rek);
       localStorage.setItem("demo_tabungan_rekening", JSON.stringify(arr));
-      let msg = "(Demo) Rekening " + _tgJenisLabel(jenis) + " dibuka (mulai " + fmtTgl(tanggal_mulai) + ").";
-      if (nominal >= 1000) {
-        const arrS = loadArr("demo_tabungan_setoran");
-        const setId = "TS-" + Date.now().toString().slice(-8);
-        arrS.push({ id:setId, rekening_id:id, anggota_id, tanggal:tanggal_mulai, jumlah:nominal, metode:"cash", keterangan:"Setoran awal saat buka rekening" + (ket?(" — "+ket):""), jurnal_id:_tgNoBuktiSetor(jenis,anggota_id), created_at:new Date().toISOString(), created_by:currentUser.id });
-        localStorage.setItem("demo_tabungan_setoran", JSON.stringify(arrS));
-        msg += " Setoran awal " + fmtIDR(nominal) + " tercatat.";
-      }
-      toast(msg, "success");
+      toast("(Demo) Pengajuan diajukan — menunggu Manager.","success");
     }
     f.reset();
     await syncFromSupabase(true);
     renderPage("tabungan");
   } finally { _tgBukaBusy = false; }
+}
+
+/* --- Handler: approve tahap 1 (Manager) untuk PENGAJUAN tabungan --- */
+async function _tgApproveMgrPengajuan(id){
+  if (!currentUser || !["manager","admin"].includes(currentUser.role)) { toast("Persetujuan tahap 1 hanya Manager/Admin.","error"); return; }
+  const r = tabunganRekeningRows().find(x => String(x.id) === String(id));
+  if (!r) { toast("Pengajuan tidak ditemukan.","error"); return; }
+  if (_tgFlowStatus(r) !== "pengajuan") { toast("Status pengajuan tidak sesuai.","error"); return; }
+  const patch = { status:"disetujui_manager", manager_approved_by: currentUser.id, manager_approved_at: new Date().toISOString() };
+  if (IS_LIVE && sb) {
+    let { error } = await sb.from("tabungan_rekening").update(patch).eq("id", id);
+    if (error && /column|PGRST204|schema cache/i.test(error.message||"")){
+      // pra-migrasi v37: kolom approval belum ada → fallback status-only
+      const r2 = await sb.from("tabungan_rekening").update({ status:"disetujui_manager" }).eq("id", id);
+      error = r2.error;
+    }
+    if (error) { toast("Gagal approve Manager: " + error.message, "error"); return; }
+    const it = liveTabunganRekening.find(x => String(x.id) === String(id));
+    if (it) Object.assign(it, patch);
+    toast("Pengajuan #" + id + " disetujui Manager — menunggu Bendahara.","success");
+  } else {
+    const arr = loadArr("demo_tabungan_rekening");
+    const it = arr.find(x => String(x.id) === String(id));
+    if (it) Object.assign(it, patch);
+    localStorage.setItem("demo_tabungan_rekening", JSON.stringify(arr));
+    toast("(Demo) Disetujui Manager — menunggu Bendahara.","success");
+  }
+  await syncFromSupabase(true);
+  renderPage("tabungan");
+}
+
+/* --- Handler: approve tahap 2 (Bendahara) → status AKTIF (mulai auto-potong) --- */
+async function _tgApproveBendPengajuan(id){
+  if (!currentUser || !["bendahara","admin"].includes(currentUser.role)) { toast("Persetujuan tahap 2 hanya Bendahara/Admin.","error"); return; }
+  const r = tabunganRekeningRows().find(x => String(x.id) === String(id));
+  if (!r) { toast("Pengajuan tidak ditemukan.","error"); return; }
+  if (_tgFlowStatus(r) !== "disetujui_manager") { toast("Manager approve lebih dahulu.","error"); return; }
+  const kat = _tgKategoriOf(r);
+  const tglMulai = r.mulai_tanggal || (r.created_at||"").slice(0,10);
+  const firstPotong = _tgFirstPotong(kat, tglMulai);
+  const patch = { status:"aktif", bendahara_approved_by: currentUser.id, bendahara_approved_at: new Date().toISOString() };
+  if (IS_LIVE && sb) {
+    let { error } = await sb.from("tabungan_rekening").update(patch).eq("id", id);
+    if (error && /column|PGRST204|schema cache/i.test(error.message||"")){
+      // pra-migrasi v37: kolom approval belum ada → fallback status-only
+      const r2 = await sb.from("tabungan_rekening").update({ status:"aktif" }).eq("id", id);
+      error = r2.error;
+    }
+    if (error) { toast("Gagal approve Bendahara: " + error.message, "error"); return; }
+    const it = liveTabunganRekening.find(x => String(x.id) === String(id));
+    if (it) Object.assign(it, patch);
+    toast("Pengajuan #" + id + " AKTIF. Potongan pertama: " + fmtTgl(firstPotong) + " (" + (kat==="pegawai"?"tgl 25":"tgl 5 N+1") + ").","success");
+  } else {
+    const arr = loadArr("demo_tabungan_rekening");
+    const it = arr.find(x => String(x.id) === String(id));
+    if (it) Object.assign(it, patch);
+    localStorage.setItem("demo_tabungan_rekening", JSON.stringify(arr));
+    toast("(Demo) AKTIF. Potongan pertama: " + fmtTgl(firstPotong) + ".","success");
+  }
+  await syncFromSupabase(true);
+  renderPage("tabungan");
+}
+
+/* --- Handler: tolak pengajuan (Manager/Bendahara, tahap apapun) --- */
+async function _tgRejectPengajuan(id){
+  if (!currentUser || !["manager","bendahara","admin"].includes(currentUser.role)) { toast("Hanya Manager/Bendahara yang bisa menolak.","error"); return; }
+  if (!confirm("Tolak pengajuan tabungan #" + id + "?")) return;
+  const patch = { status:"ditolak", catatan_penolakan: "Ditolak oleh " + currentUser.role };
+  if (IS_LIVE && sb) {
+    let { error } = await sb.from("tabungan_rekening").update(patch).eq("id", id);
+    if (error && /column|PGRST204|schema cache/i.test(error.message||"")){
+      // pra-migrasi v37: kolom catatan belum ada → fallback status-only
+      const r2 = await sb.from("tabungan_rekening").update({ status:"ditolak" }).eq("id", id);
+      error = r2.error;
+    }
+    if (error) { toast("Gagal tolak: " + error.message, "error"); return; }
+    const it = liveTabunganRekening.find(x => String(x.id) === String(id));
+    if (it) Object.assign(it, patch);
+    toast("Pengajuan #" + id + " ditolak.","info");
+  } else {
+    const arr = loadArr("demo_tabungan_rekening");
+    const it = arr.find(x => String(x.id) === String(id));
+    if (it) Object.assign(it, patch);
+    localStorage.setItem("demo_tabungan_rekening", JSON.stringify(arr));
+    toast("(Demo) Pengajuan ditolak.","info");
+  }
+  await syncFromSupabase(true);
+  renderPage("tabungan");
 }
 
 /* --- Handler: setor tabungan (+ jurnal) --- */
@@ -4819,24 +4983,24 @@ async function _tgAjukanCair(rekId){
     const { error } = await sb.from("tabungan_pencairan").insert(pencairan);
     if (error) { toast("Gagal ajukan pencairan: " + error.message, "error"); return; }
     liveTabunganPencairan.push(pencairan);
-    toast("Pengajuan pencairan " + fmtIDR(jumlah) + " diajukan — menunggu Badan Pengelola.","success");
+    toast("Pengajuan pencairan " + fmtIDR(jumlah) + " diajukan — menunggu Manager.","success");
   } else {
     const arr = loadArr("demo_tabungan_pencairan");
     arr.push(pencairan);
     localStorage.setItem("demo_tabungan_pencairan", JSON.stringify(arr));
-    toast("(Demo) Pengajuan pencairan diajukan — menunggu Badan Pengelola.","success");
+    toast("(Demo) Pengajuan pencairan diajukan — menunggu Manager.","success");
   }
   await syncFromSupabase(true);
   _menuTab.tabungan = "pencairan";
   renderPage("tabungan");
 }
 
-/* --- Handler: approve tahap 1 (Badan Pengelola / Manager) --- */
+/* --- Handler: approve tahap 1 (Manager) --- */
 async function _tgApproveMgr(id){
-  if (!currentUser || !["manager","admin"].includes(currentUser.role)) { toast("Persetujuan tahap 1 hanya Badan Pengelola/Admin.","error"); return; }
+  if (!currentUser || !["manager","admin"].includes(currentUser.role)) { toast("Persetujuan tahap 1 hanya Manager/Admin.","error"); return; }
   const p = tabunganPencairanRows().find(x => String(x.id) === String(id));
   if (!p) { toast("Pengajuan tidak ditemukan.","error"); return; }
-  if (p.manager_approved_by) { toast("Sudah disetujui Badan Pengelola.","info"); return; }
+  if (p.manager_approved_by) { toast("Sudah disetujui Manager.","info"); return; }
   if (IS_LIVE && sb) {
     const { error } = await sb.from("tabungan_pencairan").update({
       manager_approved_by: currentUser.id, manager_approved_at: new Date().toISOString()
@@ -4844,13 +5008,13 @@ async function _tgApproveMgr(id){
     if (error) { toast("Gagal approve: " + error.message, "error"); return; }
     const it = liveTabunganPencairan.find(x => String(x.id) === String(id));
     if (it) { it.manager_approved_by = currentUser.id; it.manager_approved_at = new Date().toISOString(); }
-    toast("Pengajuan #" + id + " disetujui Badan Pengelola — menunggu Bendahara cairkan.","success");
+    toast("Pengajuan #" + id + " disetujui Manager — menunggu Bendahara cairkan.","success");
   } else {
     const arr = loadArr("demo_tabungan_pencairan");
     const it = arr.find(x => String(x.id) === String(id));
     if (it) { it.manager_approved_by = currentUser.id; it.manager_approved_at = new Date().toISOString(); }
     localStorage.setItem("demo_tabungan_pencairan", JSON.stringify(arr));
-    toast("(Demo) Disetujui Badan Pengelola — menunggu Bendahara.","success");
+    toast("(Demo) Disetujui Manager — menunggu Bendahara.","success");
   }
   await syncFromSupabase(true);
   renderPage("tabungan");
@@ -4861,7 +5025,7 @@ async function _tgApproveBend(id){
   if (!currentUser || !["bendahara","admin"].includes(currentUser.role)) { toast("Pencairan final hanya Bendahara/Admin.","error"); return; }
   const p = tabunganPencairanRows().find(x => String(x.id) === String(id));
   if (!p) { toast("Pengajuan tidak ditemukan.","error"); return; }
-  if (!p.manager_approved_by) { toast("Belum disetujui Badan Pengelola. Badan Pengelola approve lebih dahulu.","error"); return; }
+  if (!p.manager_approved_by) { toast("Belum disetujui Manager. Manager approve lebih dahulu.","error"); return; }
   if (p.status === "cair") { toast("Sudah cair.","info"); return; }
   const rek = tabunganRekeningRows().find(r => String(r.id) === String(p.rekening_id));
   if (!rek) { toast("Rekening tidak ditemukan.","error"); return; }
@@ -4953,6 +5117,104 @@ async function _tgBatalRek(rekId){
   }
   await syncFromSupabase(true);
   renderPage("tabungan");
+}
+
+/* ============================================================
+   V3.67: SCHEDULER AUTO-POTONG TABUNGAN
+   Dipanggil dari syncFromSupabase setelah data termuat.
+   - Pegawai: potong tanggal 25 tiap bulan
+   - Non-pegawai: potong tanggal 5 bulan berikutnya (N+1)
+   - Nominal = rupiah per pemotongan yang diajukan pemohon
+   - Dedup via no_bukti per (rekening, tanggal) — tidak pernah dobel
+   - Catch-up: jika jatuh tempo terlewat (app tidak dibuka), potongan
+     bulan yang terlewat tetap dibuat saat app berikutnya dibuka.
+   - Setiap potongan: insert tabungan_setoran + jurnal Buku Besar
+     (Dr Kas-Bank 1950 / Cr akun tabungan sesuai jenis).
+   - Idempotent + aman multi-tab: _tgSchedBusy guard.
+   ============================================================ */
+let _tgSchedBusy = false;
+let _tgSchedLastRun = 0;
+const _TG_SCHED_MIN_INTERVAL = 60 * 1000; // min 1 menit antar eksekusi
+async function _tgRunAutoPotong(){
+  if (!currentUser) return;
+  if (_tgSchedBusy) return;
+  if (Date.now() - _tgSchedLastRun < _TG_SCHED_MIN_INTERVAL) return;
+  _tgSchedBusy = true;
+  const made = [];
+  try {
+    const today = new Date(); today.setHours(0,0,0,0);
+    const todayISO = today.toISOString().slice(0,10);
+    const reks = tabunganRekeningRows().filter(r => _tgFlowStatus(r) === "aktif");
+    for (const rek of reks){
+      const kat = _tgKategoriOf(rek);
+      const rupiah = _tgRupiahOf(rek);
+      if (rupiah < 1000) continue;
+      const tglMulaiISO = rek.mulai_tanggal || (rek.created_at||"").slice(0,10);
+      const mulai = new Date(tglMulaiISO + "T00:00:00");
+      if (isNaN(mulai)) continue;
+      // ambil tanggal potong terakhir dari riwayat setoran (metode=potong_otomatis)
+      const hist = tabunganSetoranRows().filter(s => String(s.rekening_id) === String(rek.id)
+        && String(s.metode||"").indexOf("potong_otomatis") === 0)
+        .sort((a,b) => String(a.tanggal).localeCompare(String(b.tanggal)));
+      let refISO = null;
+      if (hist.length) refISO = String(hist[hist.length-1].tanggal).slice(0,10);
+      // hitung tanggal jatuh tempo berikutnya; loop hingga <= hari ini (catch-up)
+      let nextISO = _tgNextPotong(kat, tglMulaiISO, refISO);
+      let guard = 0;
+      while (nextISO && nextISO <= todayISO && guard < 12){
+        guard++;
+        // dedup: cek no_bukti unik per rekening+tanggal
+        const noBukti = "POTONG-" + rek.jenis + "-" + rek.anggota_id + "-" + nextISO;
+        const dupBB = (IS_LIVE ? liveBukuBesar : loadArr("demo_buku_besar"))
+          .some(b => String(b.no_bukti||"") === noBukti);
+        if (!dupBB){
+          const ketBersih = _tgKetStrip(rek.keterangan);
+          const uraian = "Potongan otomatis " + _tgJenisLabel(rek.jenis) + " " + (rek.nama || rek.anggota_id)
+            + (ketBersih ? (" — " + ketBersih) : "");
+          const kpKr = _tgKpByJenis(rek.jenis);
+          const rows = [
+            { ku:"104", kb:"01", tanggal:nextISO, no_bukti:noBukti, uraian, kp:"1950", akun:_bbAkunNama("1950"), debet:rupiah, kredit:0, sub:null, ref_anggota:rek.anggota_id },
+            { ku:"104", kb:"01", tanggal:nextISO, no_bukti:noBukti, uraian, kp:kpKr, akun:_bbAkunNama(kpKr), debet:0, kredit:rupiah, sub:null, ref_anggota:rek.anggota_id }
+          ];
+          const jurnalOk = await _bbInsertRows(rows);
+          if (jurnalOk === false) { console.warn("auto-potong: jurnal gagal utk", rek.id, nextISO); break; }
+          const setId = "TS-" + Date.now().toString().slice(-8) + "-" + guard;
+          const setoran = {
+            id: setId, rekening_id: rek.id, anggota_id: rek.anggota_id,
+            tanggal: nextISO, jumlah: rupiah,
+            metode: "potong_otomatis_" + (kat === "pegawai" ? "tgl25" : "tgl5n1"),
+            keterangan: "Potongan otomatis (" + _tgKategoriLabel(kat) + ", " + (kat==="pegawai"?"tgl 25":"tgl 5 N+1") + ")",
+            jurnal_id: noBukti, created_at: new Date().toISOString(), created_by: currentUser.id
+          };
+          if (IS_LIVE && sb) {
+            const { error } = await sb.from("tabungan_setoran").insert(setoran);
+            if (error) { console.warn("auto-potong: gagal insert setoran", error.message); break; }
+            liveTabunganSetoran.push(setoran);
+          } else {
+            const arrS = loadArr("demo_tabungan_setoran");
+            arrS.push(setoran);
+            localStorage.setItem("demo_tabungan_setoran", JSON.stringify(arrS));
+          }
+          made.push({ rek: rek.id, tanggal: nextISO, jumlah: rupiah });
+          refISO = nextISO; // lanjut hitung periode berikutnya (catch-up)
+        } else {
+          // sudah ada (dibuat instance lain) — majukan ref
+          refISO = nextISO;
+        }
+        nextISO = _tgNextPotong(kat, tglMulaiISO, refISO);
+      }
+    }
+    if (made.length){
+      console.log("auto-potong tabungan:", made.length, "potongan dibuat");
+      toast("Automatis: " + made.length + " potongan tabungan diproses (" + fmtIDR(made.reduce((s,m)=>s+m.jumlah,0)) + ").", "success");
+      await syncFromSupabase(true);
+    }
+  } catch(err){
+    console.warn("_tgRunAutoPotong error:", err.message || err);
+  } finally {
+    _tgSchedBusy = false;
+    if (made.length) _tgSchedLastRun = Date.now(); else _tgSchedLastRun = Date.now();
+  }
 }
 
 /* --- LIVE loader (dipanggil dari syncFromSupabase) --- */
@@ -8252,6 +8514,8 @@ async function syncFromSupabase(forceRefresh=false){
   liveSynced = true;
   window._lastSyncSource = (cacheHits>0 && fetchMisses>0) ? "mixed" : (cacheHits>0 ? "cache" : (fetchMisses>0 ? "server" : "none"));
   window._lastSyncAt = Date.now();
+  // V3.67: scheduler auto-potong tabungan (fire-and-forget, jangan blok render)
+  if (currentUser) { try { _tgRunAutoPotong(); } catch(e){ console.warn("autoPotong:", e.message||e); } }
   if (changed){
     // re-render current page to reflect new data
     const active = document.querySelector("nav.main a.active, .side-nav a.active");
