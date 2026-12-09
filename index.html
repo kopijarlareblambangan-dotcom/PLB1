@@ -1005,6 +1005,7 @@ input,textarea,select,[contenteditable],#cmdkIn{ -webkit-user-select:text; -moz-
             <div class="form-group"><label>ID Anggota</label><input type="text" id="anggotaId"></div>
             <div class="form-group"><label>Nama</label><input type="text" id="anggotaNama"></div>
             <div class="form-group"><label>Unit</label><input type="text" id="anggotaUnit"></div>
+            <div class="form-group"><label>Pekerjaan</label><select id="anggotaPekerjaan"><option value="Karyawan PLN">Karyawan PLN</option><option value="TAD">TAD</option><option value="Pensiunan">Pensiunan</option></select><small style="color:var(--muted);font-size:11px">Menentukan jadwal potong tabungan (25 / 1 N+1 / 5 N+1)</small></div>
             <div class="form-group"><label>Jabatan</label><select id="anggotaJabatan"></select><small id="anggotaJabatanNote" style="color:var(--primary);font-size:11px;display:none">↻ Mengikuti Pengguna Sistem</small></div>
             <div class="form-group" style="grid-column:1/-1"><label>Alamat</label><input type="text" id="anggotaAlamat"></div>
             <div class="form-group"><label>No. HP</label><input type="text" id="anggotaHp"></div>
@@ -4543,60 +4544,102 @@ function _tgNoBuktiCair(jenis, anggota_id){
   const stamp = d.getFullYear() + pad(d.getMonth()+1) + pad(d.getDate()) + pad(d.getHours()) + pad(d.getMinutes());
   return "PC-" + (jenis || "TH") + "-" + (anggota_id || "X") + "-" + stamp;
 }
-/* --- V3.67: kategori pemohon (pegawai / bukan_pegawai) ---
-   Kolom DB `kategori_pemohon` (migration v37). Fallback pra-migrasi:
-   disandikan di prefix keterangan [PEGAWAI] / [BUKAN_PEGAWAI]. */
+/* --- V3.68: kategori pemohon — 3 kategori dari profil pekerjaan ---
+   Pegawai (Karyawan PLN dsb.) : potong tanggal 25  bulan M
+   TAD                        : potong tanggal 1   bulan M+1 (N+1)
+   Pensiunan                  : potong tanggal 5   bulan M+1 (N+1)
+   Sumber: kolom kategori_pemohon (migration v368) ATAU prefix keterangan
+   [PEGAWAI]/[TAD]/[PENSIUNAN]. Prefix lama [BUKAN_PEGAWAI] → pensiunan
+   (kompatibilitas data pra-v368). */
 function _tgKategoriOf(r){
-  if (r.kategori_pemohon) return String(r.kategori_pemohon) === "pegawai" ? "pegawai" : "bukan_pegawai";
+  if (r.kategori_pemohon){
+    const s = String(r.kategori_pemohon).toLowerCase();
+    if (s === "tad" || s === "pensiunan" || s === "pegawai") return s;
+    if (s === "bukan_pegawai") return "pensiunan"; // data lama v367
+    return "pegawai";
+  }
   const k = String(r.keterangan || "");
-  if (k.indexOf("[BUKAN_PEGAWAI]") === 0) return "bukan_pegawai";
+  if (k.indexOf("[BUKAN_PEGAWAI]") === 0) return "pensiunan"; // lama → non-pegawai potong 5 N+1
   if (k.indexOf("[PEGAWAI]") === 0) return "pegawai";
-  return "pegawai"; // default aman: potong tanggal 25
+  if (k.indexOf("[TAD]") === 0) return "tad";
+  if (k.indexOf("[PENSIUNAN]") === 0) return "pensiunan";
+  return "pegawai"; // default aman
+}
+/* mapping profil pekerjaan (tabel anggota/profiles) → kategori potong */
+function _tgKatFromPekerjaan(pk){
+  const s = String(pk || "").trim().toLowerCase();
+  if (!s) return "";
+  if (s.indexOf("pensiun") >= 0) return "pensiunan";
+  if (/(^|[^a-z])tad([^a-z]|$)/.test(s) || s === "tandakan") return "tad";
+  return "pegawai";
 }
 function _tgKategoriLabel(kat){
-  return kat === "bukan_pegawai" ? "Non-Pegawai" : "Pegawai";
+  if (kat === "tad") return "TAD";
+  if (kat === "pensiunan") return "Pensiunan";
+  return "Pegawai";
+}
+/* deskripsi jadwal potong per kategori */
+function _tgJadwalText(kat){
+  if (kat === "tad") return "potong tgl 1 N+1";
+  if (kat === "pensiunan") return "potong tgl 5 N+1";
+  return "potong tgl 25";
 }
 function _tgKetPrefix(kat){
-  return kat === "bukan_pegawai" ? "[BUKAN_PEGAWAI] " : "[PEGAWAI] ";
+  if (kat === "tad") return "[TAD] ";
+  if (kat === "pensiunan") return "[PENSIUNAN] ";
+  return "[PEGAWAI] ";
 }
 function _tgKetStrip(k){
-  return String(k || "").replace(/^\[(PEGAWAI|BUKAN_PEGAWAI)\]\s*/, "");
+  return String(k || "").replace(/^\[(PEGAWAI|BUKAN_PEGAWAI|TAD|PENSIUNAN)\]\s*/, "");
 }
-/* --- V3.67: tanggal jatuh tempo potongan berikutnya ---
-   Pegawai: tanggal 25 tiap bulan (mulai bulan tanggal_mulai).
-   Non-pegawai: tanggal 5 bulan berikutnya (N+1) dari tanggal_mulai.
-   refDate = tanggal potong terakhir (untuk hitung berikutnya). */
+/* --- V3.68: (bulan, tahun) mulai → tanggal ISO pertama bulan itu --- */
+function _tgBulanTahunISO(bulan, tahun){
+  const b = Number(bulan), t = Number(tahun);
+  if (!b || b < 1 || b > 12 || !t || t < 2000 || t > 2100) return null;
+  return t + "-" + String(b).padStart(2, "0") + "-01";
+}
+const TG_BULAN = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
+function _tgBulanLabel(iso){
+  const d = new Date(String(iso || "") + "T00:00:00");
+  if (isNaN(d)) return "-";
+  return TG_BULAN[d.getMonth()] + " " + d.getFullYear();
+}
+/* --- V3.68: jadwal potong (basis BULAN MULAI, bukan tanggal) ---
+   Untuk bulan-M: pegawai tgl 25 bulan-M | TAD tgl 1 bulan-M+1 |
+   pensiunan tgl 5 bulan-M+1 ("N+1" = bulan berikutnya). */
+function _tgPotongForBulan(kat, y, m){
+  const day = kat === "tad" ? 1 : kat === "pensiunan" ? 5 : 25;
+  const shift = (kat === "tad" || kat === "pensiunan") ? 1 : 0;
+  let mm = m + shift, yy = y;
+  if (mm > 12){ mm = 1; yy++; }
+  return new Date(yy, mm - 1, day);
+}
+function _tgISO(d){ return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0"); }
+/* tanggal potong PERTAMA dari (bulanMulai, tahunMulai) — selalu ada karena
+   hari potong (1/5/25) tidak pernah lewat dari bulan mulai itu sendiri. */
+function _tgFirstPotongBulan(kat, bulan, tahun){
+  const iso = _tgBulanTahunISO(bulan, tahun);
+  if (!iso) return null;
+  const d = new Date(iso + "T00:00:00");
+  if (isNaN(d)) return null;
+  return _tgISO(_tgPotongForBulan(kat, d.getFullYear(), d.getMonth() + 1));
+}
+/* berikutnya setelah base/ref. Pegawai: tgl 25 bulan base. TAD/Pensiunan:
+   tgl 1/5 bulan base+1 (N+1) — jika sudah lewat base, maju lagi sebulan.
+   (rollover tahun Des→Jan ditangani konstruktor Date otomatis) */
 function _tgNextPotong(kat, mulaiISO, refISO){
-  const mulai = new Date(mulaiISO + "T00:00:00");
+  const mulai = new Date(String(mulaiISO || "") + "T00:00:00");
   if (isNaN(mulai)) return null;
-  let base;
+  let base = mulai;
   if (refISO){
-    const ref = new Date(refISO + "T00:00:00");
-    if (!isNaN(ref) && ref >= mulai) base = ref; else base = mulai;
-  } else base = mulai;
-  if (kat === "bukan_pegawai"){
-    // tanggal 5 bulan berikutnya (N+1) dari base
-    const d = new Date(base.getFullYear(), base.getMonth()+1, 5);
-    if (base.getDate() >= 5) d.setMonth(d.getMonth()+1);
-    return d.toISOString().slice(0,10);
+    const ref = new Date(String(refISO) + "T00:00:00");
+    if (!isNaN(ref) && ref >= mulai) base = ref;
   }
-  // pegawai: tanggal 25
-  const d = new Date(base.getFullYear(), base.getMonth(), 25);
-  if (base.getDate() >= 25) d.setMonth(d.getMonth()+1);
-  return d.toISOString().slice(0,10);
-}
-/* tanggal potong pertama saat pengajuan disetujui */
-function _tgFirstPotong(kat, mulaiISO){
-  const mulai = new Date(mulaiISO + "T00:00:00");
-  if (isNaN(mulai)) return null;
-  if (kat === "bukan_pegawai"){
-    // pertama: tgl 5 bulan berikutnya (N+1). Jika mulai < tgl 5 bulan ini, tgl 5 bulan ini.
-    if (mulai.getDate() < 5) return new Date(mulai.getFullYear(), mulai.getMonth(), 5).toISOString().slice(0,10);
-    return new Date(mulai.getFullYear(), mulai.getMonth()+1, 5).toISOString().slice(0,10);
-  }
-  // pegawai: pertama tgl 25. Jika mulai < 25 bulan ini → tgl 25 bulan ini.
-  if (mulai.getDate() < 25) return new Date(mulai.getFullYear(), mulai.getMonth(), 25).toISOString().slice(0,10);
-  return new Date(mulai.getFullYear(), mulai.getMonth()+1, 25).toISOString().slice(0,10);
+  const day = kat === "tad" ? 1 : kat === "pensiunan" ? 5 : 25;
+  const shift = (kat === "tad" || kat === "pensiunan") ? 1 : 0;
+  let cand = new Date(base.getFullYear(), base.getMonth() + shift, day);
+  if (cand <= base) cand = new Date(base.getFullYear(), base.getMonth() + shift + 1, day);
+  return _tgISO(cand);
 }
 /* --- V3.67: label & badge status pengajuan --- */
 function _tgStatusLabel(st){
@@ -4664,6 +4707,23 @@ function pageTabunganPengajuan(){
   const anggotaOpts = anggotaRows().map(a => '<option value="'+escapeHtml(a.id)+'">'+escapeHtml(a.id)+' — '+escapeHtml(a.nama)+'</option>').join("");
   const todayISO = new Date().toISOString().slice(0,10);
   const countByStatus = (st) => vis.filter(r => _tgFlowStatus(r) === st).length;
+  /* --- data form: bulan/tahun (default bulan ini), kategori otomatis dari pekerjaan --- */
+  const now = new Date();
+  const curBulan = now.getMonth() + 1, curTahun = now.getFullYear();
+  const bulanOpts = TG_BULAN.map((b,i) => '<option value="'+(i+1)+'"'+((i+1)===curBulan?' selected':'')+'>'+b+'</option>').join("");
+  const tahunOpts = (function(){ let o=""; for (let y=curTahun-2; y<=curTahun+3; y++) o += '<option value="'+y+'"'+(y===curTahun?' selected':'')+'>'+y+'</option>'; return o; })();
+  /* pekerjaan anggota → kategori (otomatis). Cari di anggotaRows (live/demo)
+     berdasarkan anggota_id terpilih; untuk non-staf pakai profil sendiri. */
+  const _pekerjaanOf = (aid) => {
+    const row = anggotaRows().find(a => String(a.id) === String(aid));
+    return (row && row.pekerjaan) ? row.pekerjaan : (currentUser && String(aid) === String(currentUser.anggota_id||currentUser.id) ? (currentUser.pekerjaan||"") : "");
+  };
+  const _katAuto = (aid) => { const k = _tgKatFromPekerjaan(_pekerjaanOf(aid)); return k || "pegawai"; };
+  const anggotaOptsKat = anggotaRows().map(a => {
+    const k = _tgKatFromPekerjaan(a.pekerjaan) || "pegawai";
+    return '<option value="'+escapeHtml(a.id)+'" data-kat="'+k+'">'+escapeHtml(a.id)+' — '+escapeHtml(a.nama)+' ('+escapeHtml(a.pekerjaan||"pekerjaan belum diisi")+')</option>';
+  }).join("");
+  const myKat = _katAuto(currentUser.anggota_id || currentUser.id);
   const cardRek = (r) => {
     const saldo = _tgSaldoRekening(r.id);
     const kat = _tgKategoriOf(r);
@@ -4679,11 +4739,11 @@ function pageTabunganPengajuan(){
     return '<div class="card" style="text-align:left">'
       + '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">'
         + '<div><h3 style="margin:0">'+escapeHtml(r.nama||r.anggota_id)+'</h3>'
-        + '<div style="font-size:12px;color:var(--muted)">'+escapeHtml(r.anggota_id)+' · mulai '+fmtTgl(tglMulai)+'</div></div>'
+        + '<div style="font-size:12px;color:var(--muted)">'+escapeHtml(r.anggota_id)+' · mulai '+_tgBulanLabel(tglMulai)+'</div></div>'
         + '<div style="text-align:right">'+_tgBadgeClass(r.jenis)+'<div style="margin-top:4px">'+_tgStatusBadge(stFlow)+'</div></div>'
       + '</div>'
       + '<div style="margin-top:10px;font-size:12px;color:var(--muted)">'+escapeHtml(_tgJenisLabel(r.jenis))+' · '+_tgKategoriLabel(kat)+' · Rp '+fmtIDR(nominal)+' / pemotongan</div>'
-      + (nextPotong ? '<div style="margin-top:6px;font-size:12px;color:var(--muted)">Potong berikutnya: <b>'+fmtTgl(nextPotong)+'</b> ('+(kat==="pegawai"?"tgl 25":"tgl 5 N+1")+')</div>' : '')
+      + (nextPotong ? '<div style="margin-top:6px;font-size:12px;color:var(--muted)">Potong berikutnya: <b>'+fmtTgl(nextPotong)+'</b> ('+_tgJadwalText(kat)+')</div>' : '')
       + '<div style="margin-top:10px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>Saldo Terkumpul</span><span><b>'+fmtIDR(saldo)+'</b></span></div></div>'
       + (aksi.length ? '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">'+aksi.join(" ")+'</div>' : '')
       + '</div>';
@@ -4692,17 +4752,21 @@ function pageTabunganPengajuan(){
   <section class="page active">
     <div class="container">
       <h2 class="section-title">Pengajuan Tabungan</h2>
-      <p class="section-sub">Anggota mengajukan tabungan (jenis, rupiah per pemotongan, tanggal mulai) → approval Manager → approval Bendahara → aktif. Sistem otomatis memotong tiap tanggal 25 (pegawai) / tanggal 5 bulan berikutnya (non-pegawai) sesuai rupiah pemohon.</p>
+      <p class="section-sub">Ajukan tabungan (jenis, rupiah per pemotongan, bulan mulai) → approval Manager → approval Bendahara → aktif. Potongan otomatis: <b>Pegawai tgl 25</b>, <b>TAD tgl 1 N+1</b>, <b>Pensiunan tgl 5 N+1</b> — sesuai rupiah pemohon. Kategori mengikuti profil pekerjaan anggota.</p>
       <div class="card" style="margin-bottom:14px">
         <h3>➕ Ajukan Tabungan</h3>
-        <p style="font-size:13px;color:var(--muted);margin-bottom:12px">${isStaff ? "Sebagai staf, Anda bisa mengajukan atas nama anggota lain." : "Pengajuan tabungan pribadi — akan diproses Manager lalu Bendahara."}</p>
+        <p style="font-size:13px;color:var(--muted);margin-bottom:12px">${isStaff ? "Sebagai staf, Anda bisa mengajukan atas nama anggota lain — kategori mengikuti pekerjaan anggota terpilih." : "Pengajuan tabungan pribadi — akan diproses Manager lalu Bendahara."}</p>
         <form onsubmit="submitAjukanTabungan(event)">
           <div class="form-grid">
-            ${isStaff ? '<div class="form-group"><label>Anggota</label><select name="anggota_id" required><option value="">— pilih anggota —</option>'+anggotaOpts+'</select></div>' : '<input type="hidden" name="anggota_id" value="'+escapeHtml(currentUser.anggota_id||currentUser.id)+'">'}
+            ${isStaff ? '<div class="form-group"><label>Anggota</label><select name="anggota_id" id="tgAnggota" required onchange="tgPreviewKategori()"><option value="">— pilih anggota —</option>'+anggotaOptsKat+'</select></div>' : '<input type="hidden" name="anggota_id" value="'+escapeHtml(currentUser.anggota_id||currentUser.id)+'">'}
             <div class="form-group"><label>Jenis Tabungan</label><select name="jenis" required><option value="TAHARA">Tabungan Tahara (15106)</option><option value="KURBAN">Tabungan Kurban (15107)</option><option value="BARANG">Tabungan Barang (15109)</option><option value="LAINNYA">Tabungan Lainnya (15110)</option></select></div>
             <div class="form-group"><label>Rupiah per Pemotongan (Rp)</label><input type="number" name="nominal" required min="1000" step="1000" placeholder="contoh: 100000" inputmode="numeric"></div>
-            <div class="form-group"><label>Tanggal Mulai</label><input type="date" name="tanggal_mulai" required value="${todayISO}"></div>
-            <div class="form-group"><label>Kategori Pemohon</label><select name="kategori" required><option value="pegawai">Pegawai (potong tgl 25)</option><option value="bukan_pegawai">Non-Pegawai (potong tgl 5 N+1)</option></select></div>
+            <div class="form-group"><label>Bulan Mulai</label><select name="bulan_mulai" id="tgBulan" required onchange="tgPreviewKategori()">${bulanOpts}</select></div>
+            <div class="form-group"><label>Tahun</label><select name="tahun_mulai" id="tgTahun" required>${tahunOpts}</select></div>
+            <div class="form-group" style="grid-column:1/-1;background:var(--panel,#f1f5f9);border:1px solid var(--border,#e2e8f0);border-radius:10px;padding:10px 12px">
+              <label style="margin-bottom:6px">Kategori Pemohon (otomatis dari profil pekerjaan)</label>
+              <div id="tgKatInfo" style="font-size:14px">${_tgKatInfoHTML(myKat, currentUser.pekerjaan||"", curBulan, curTahun)}</div>
+            </div>
             <div class="form-group" style="grid-column:1/-1"><label>Keterangan (opsional)</label><input type="text" name="keterangan" placeholder="contoh: untuk Idul Fitri / qurban sapi / beli elektronik / dll"></div>
           </div>
           <button class="btn btn-primary" type="submit">Ajukan Pengajuan</button>
@@ -4710,7 +4774,28 @@ function pageTabunganPengajuan(){
       </div>
       ${vis.length ? '<div class="card-grid">'+vis.map(cardRek).join("")+'</div>' : '<div class="card"><p style="color:var(--muted)">Belum ada pengajuan tabungan. Ajukan lewat form di atas.</p></div>'}
     </div>
-  </section>`;
+  </section>`
+}
+/* HTML blok info kategori — dipakai prefill saat render + live-preview onchange */
+function _tgKatInfoHTML(kat, pekerjaan, bulan, tahun){
+  const first = _tgFirstPotongBulan(kat, Number(bulan)||new Date().getMonth()+1, Number(tahun)||new Date().getFullYear());
+  return '<b style="color:var(--primary)">'+_tgKategoriLabel(kat)+'</b> — dari pekerjaan "'+escapeHtml(pekerjaan||"(belum diisi)")+'" · jadwal '+_tgJadwalText(kat)
+    + (first ? ' · potong pertama: <b>'+fmtTgl(first)+'</b>' : '');
+}
+/* live-preview kategori otomatis + jadwal potong pertama di form pengajuan */
+function tgPreviewKategori(){
+  const el = $("tgKatInfo"); if (!el) return;
+  const form = el.closest("form"); if (!form) return;
+  const f = form;
+  let aid = currentUser ? (currentUser.anggota_id || currentUser.id) : "";
+  const selA = f.anggota_id;
+  if (selA && selA.tagName === "SELECT") aid = selA.value || aid;
+  const row = anggotaRows().find(a => String(a.id) === String(aid));
+  const pk = (row && row.pekerjaan) ? row.pekerjaan : ((currentUser && String(aid)===String(currentUser.anggota_id||currentUser.id)) ? (currentUser.pekerjaan||"") : "");
+  const kat = _tgKatFromPekerjaan(pk) || "pegawai";
+  const bulan = Number(f.bulan_mulai && f.bulan_mulai.value) || (new Date().getMonth()+1);
+  const tahun = Number(f.tahun_mulai && f.tahun_mulai.value) || new Date().getFullYear();
+  el.innerHTML = _tgKatInfoHTML(kat, pk, bulan, tahun);
 }
 
 /* --- Tab: Setoran --- */
@@ -4775,7 +4860,7 @@ function pageTabunganPencairan(){
   </section>`;
 }
 
-/* --- Handler: ajukan tabungan (V3.67) --- */
+/* --- Handler: ajukan tabungan (V3.68: bulan+tahun mulai, kategori otomatis) --- */
 let _tgBukaBusy = false;
 async function submitAjukanTabungan(e){
   e.preventDefault();
@@ -4785,14 +4870,19 @@ async function submitAjukanTabungan(e){
     const f = e.target;
     const anggota_id = f.anggota_id.value;
     const jenis = f.jenis.value || "TAHARA";
-    const kat = f.kategori.value === "bukan_pegawai" ? "bukan_pegawai" : "pegawai";
-    const tanggal_mulai = f.tanggal_mulai.value || new Date().toISOString().slice(0,10);
+    const bulan = Number(f.bulan_mulai.value) || (new Date().getMonth()+1);
+    const tahun = Number(f.tahun_mulai.value) || new Date().getFullYear();
+    const tanggal_mulai = _tgBulanTahunISO(bulan, tahun) || new Date().toISOString().slice(0,10);
     const nominal = Math.max(0, Math.round(Number(f.nominal.value) || 0));
     let ket = (f.keterangan.value || "").trim();
     if (!anggota_id) { toast("Pilih anggota.","error"); return; }
-    if (!tanggal_mulai) { toast("Tanggal mulai wajib diisi.","error"); return; }
+    if (!tanggal_mulai) { toast("Bulan/tahun mulai wajib diisi.","error"); return; }
     if (nominal < 1000) { toast("Rupiah per pemotongan minimal Rp 1.000.","error"); return; }
-    const ag = anggotaRows().find(a => a.id === anggota_id) || {};
+    const ag = anggotaRows().find(a => String(a.id) === String(anggota_id)) || {};
+    /* kategori OTOMATIS dari profil pekerjaan anggota (fallback: profil sendiri) */
+    let pk = ag.pekerjaan || "";
+    if (!pk && currentUser && String(anggota_id) === String(currentUser.anggota_id||currentUser.id)) pk = currentUser.pekerjaan || "";
+    const kat = _tgKatFromPekerjaan(pk) || "pegawai";
     const id = "TG-" + jenis + "-" + Date.now().toString().slice(-6);
     const rek = {
       id, anggota_id, nama: ag.nama || anggota_id, jenis,
@@ -4804,6 +4894,7 @@ async function submitAjukanTabungan(e){
       created_by: currentUser.id
     };
     if (IS_LIVE && sb) {
+      // payload hanya kolom lama + prefix keterangan — kompatibel pra/pasca migrasi v368
       const { error } = await sb.from("tabungan_rekening").insert(rek);
       if (error) { toast("Gagal mengajukan: " + error.message, "error"); return; }
       liveTabunganRekening.push(rek);
@@ -4857,7 +4948,8 @@ async function _tgApproveBendPengajuan(id){
   if (_tgFlowStatus(r) !== "disetujui_manager") { toast("Manager approve lebih dahulu.","error"); return; }
   const kat = _tgKategoriOf(r);
   const tglMulai = r.mulai_tanggal || (r.created_at||"").slice(0,10);
-  const firstPotong = _tgFirstPotong(kat, tglMulai);
+  const mD = new Date(tglMulai + "T00:00:00");
+  const firstPotong = isNaN(mD) ? null : _tgFirstPotongBulan(kat, mD.getMonth()+1, mD.getFullYear());
   const patch = { status:"aktif", bendahara_approved_by: currentUser.id, bendahara_approved_at: new Date().toISOString() };
   if (IS_LIVE && sb) {
     let { error } = await sb.from("tabungan_rekening").update(patch).eq("id", id);
@@ -4869,7 +4961,7 @@ async function _tgApproveBendPengajuan(id){
     if (error) { toast("Gagal approve Bendahara: " + error.message, "error"); return; }
     const it = liveTabunganRekening.find(x => String(x.id) === String(id));
     if (it) Object.assign(it, patch);
-    toast("Pengajuan #" + id + " AKTIF. Potongan pertama: " + fmtTgl(firstPotong) + " (" + (kat==="pegawai"?"tgl 25":"tgl 5 N+1") + ").","success");
+    toast("Pengajuan #" + id + " AKTIF. Potongan pertama: " + fmtTgl(firstPotong) + " (" + _tgJadwalText(kat) + ").","success");
   } else {
     const arr = loadArr("demo_tabungan_rekening");
     const it = arr.find(x => String(x.id) === String(id));
@@ -5182,8 +5274,8 @@ async function _tgRunAutoPotong(){
           const setoran = {
             id: setId, rekening_id: rek.id, anggota_id: rek.anggota_id,
             tanggal: nextISO, jumlah: rupiah,
-            metode: "potong_otomatis_" + (kat === "pegawai" ? "tgl25" : "tgl5n1"),
-            keterangan: "Potongan otomatis (" + _tgKategoriLabel(kat) + ", " + (kat==="pegawai"?"tgl 25":"tgl 5 N+1") + ")",
+            metode: kat === "pegawai" ? "potong_otomatis_tgl25" : (kat === "tad" ? "potong_otomatis_tgl1n1" : "potong_otomatis_tgl5n1"),
+            keterangan: "Potongan otomatis (" + _tgKategoriLabel(kat) + ", " + _tgJadwalText(kat) + ")",
             jurnal_id: noBukti, created_at: new Date().toISOString(), created_by: currentUser.id
           };
           if (IS_LIVE && sb) {
@@ -7295,6 +7387,17 @@ function openAnggotaModal(id){
   $("anggotaId").disabled = !isNew;
   $("anggotaNama").value = a?.nama || "";
   $("anggotaUnit").value = a?.unit || "PLN UP3 Banyuwangi";
+  const selPek = $("anggotaPekerjaan");
+  if (selPek){
+    // cocokkan nilai; kalau tidak ada di daftar (mis. "Pensiunan"), tambah opsi
+    const val = a?.pekerjaan || "Karyawan PLN";
+    if (![...selPek.options].some(o => o.value === val)){
+      const opt = document.createElement("option");
+      opt.value = val; opt.textContent = val;
+      selPek.appendChild(opt);
+    }
+    selPek.value = val;
+  }
   const su = a ? sistemUserFor(a.id) : null;
   if (su){
     $("anggotaJabatan").innerHTML = peranSistemOptions(roleLabelOf(su.role), false);
@@ -7326,6 +7429,7 @@ async function saveAnggota(){
   const data = {
     id, nama,
     unit: $("anggotaUnit").value,
+    pekerjaan: ($("anggotaPekerjaan") ? $("anggotaPekerjaan").value : "") || "Karyawan PLN",
     jabatan: $("anggotaJabatan").value,
     alamat: $("anggotaAlamat").value,
     no_hp: $("anggotaHp").value,
@@ -8405,6 +8509,7 @@ async function syncFromSupabase(forceRefresh=false){
   if (anggota && anggota.length){
     DEMO.anggota = anggota.map(a => ({
       id:a.id, nama:a.nama, unit:a.unit||"", jabatan:a.jabatan||"Anggota",
+      pekerjaan:a.pekerjaan||"", alamat:a.alamat||"", no_hp:a.no_hp||"",
       simpanan_pokok:Number(a.simpanan_pokok)||0, simpanan_wajib:Number(a.simpanan_wajib)||0,
       status:a.status||"Aktif"
     }));
@@ -8491,7 +8596,7 @@ async function syncFromSupabase(forceRefresh=false){
   if (anggota && anggota.length){
     liveAnggota = anggota.map(a => ({
       id:a.id, nama:a.nama, unit:a.unit||"", jabatan:a.jabatan||"",
-      alamat:a.alamat||"", no_hp:a.no_hp||"", foto:a.foto||"",
+      pekerjaan:a.pekerjaan||"", alamat:a.alamat||"", no_hp:a.no_hp||"", foto:a.foto||"",
       simpanan_pokok:Number(a.simpanan_pokok)||0,
       simpanan_wajib:Number(a.simpanan_wajib)||0,
       status:a.status||"Aktif"
