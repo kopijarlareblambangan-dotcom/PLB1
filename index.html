@@ -8392,10 +8392,23 @@ function parseLapKeuXlsx(file){
       }
       if (shuName){
         const ws = wb.Sheets[shuName];
-        out.pendapatan = getVal(ws,"PENDAPATAN DAN BIAYA",1);
-        out.beban = getVal(ws,"PENDAPATAN DAN BIAYA",2);
-        out.shu_sebelum_pajak = getVal(ws,"PENDAPATAN DAN BIAYA",3);
-        out.pph = getVal(ws,"JUMLAH PPH",3);
+        /* V3.70 FIX: pendapatan & beban dulunya dibaca dari baris "PENDAPATAN DAN BIAYA SEBELUM PPH"
+           — baris itu kolom PENDAPATAN & BEBAN-nya KOSONG (=0), hanya kolom SHU yang berisi nilai.
+           Akibatnya pendapatan & beban selalu tersimpan 0. Sekarang baca dari baris total yang benar:
+           • pendapatan   = baris "JUMLAH" (total pendapatan/beban usaha), kolom PENDAPATAN (offset 1)
+           • beban        = beban usaha ("JUMLAH" offset 2) + beban non-usaha ("JUMLAH BIAYA NON USAHA" offset 2)
+           • shu sblm PPH = baris "SEBELUM PPH", kolom SHU (offset 3)
+           • pph          = "JUMLAH PPH" kolom SHU (offset 3, abs — di sheet tertulis negatif)
+           • shu_bersih   = "PENDAPATAN BERSIH" kolom SHU (offset 3)
+           Cek konsistensi: pendapatan − beban = shu_sebelum_pajak; shu_sebelum − pph = shu_bersih. */
+        out.pendapatan = getVal(ws,"JUMLAH",1);
+        const bebanUsaha = getVal(ws,"JUMLAH",2);
+        const bebanNonUsaha = getVal(ws,"JUMLAH BIAYA NON USAHA",2);
+        out.beban = (bebanUsaha||0) + (bebanNonUsaha||0);
+        const shuSebelum = getVal(ws,"SEBELUM PPH",3);
+        out.shu_sebelum_pajak = (shuSebelum!=null ? shuSebelum : getVal(ws,"PENDAPATAN DAN BIAYA",3));
+        const pphRaw = getVal(ws,"JUMLAH PPH",3);
+        out.pph = (pphRaw==null ? 0 : Math.abs(pphRaw));
         out.shu_bersih = getVal(ws,"PENDAPATAN BERSIH",3);
       }
       const setN = (id,val) => { const el=$(id); if(el) el.value = (val==null?0:val); };
