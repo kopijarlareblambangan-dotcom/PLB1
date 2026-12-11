@@ -4681,14 +4681,30 @@ function _tgRupiahOf(r){
 /* --- Page router --- */
 function pageTabungan(){
   if (!currentUser) return pageGate("Tabungan", "Silakan masuk untuk mengakses menu Tabungan (pengajuan + potong otomatis).");
-  var tabs = [
-    ["pengajuan", "\u{1F4E6} Pengajuan"],
-    ["setoran",  "\u{1F4B5} Setoran"],
-    ["pencairan","\u{1F4B8} Pencairan"]
-  ];
-  if (!_menuTab.tabungan) _menuTab.tabungan = "pengajuan";
+  var role = currentUser.role;
+  var isMgr  = ["manager","admin"].includes(role);
+  var isBend = ["bendahara","admin"].includes(role);
+  var isStaff = isMgr || isBend;
+  /* V3.69: role-based tabungan workflow —
+     • Anggota & non-staf: HANYA Pengajuan + Pencairan (keduanya = permohonan, TIDAK masuk Buku Besar).
+     • Manager: Setoran (catat penerimaan setoran → PENDING imputan, BELUM ke Buku Besar).
+     • Bendahara: Imputan (posting PENDING setoran → Buku Besar).
+     • Staf (mgr/bend): Upload Excel (impor setoran banyak sekaligus).
+     Aturan: SETORAN hanya Manager · anggota hanya permohonan · permohonan ≠ Buku Besar ·
+     yang masuk Buku Besar = imputan Bendahara. */
+  var tabs = [ ["pengajuan", "\u{1F4E6} Pengajuan"] ];
+  if (isMgr)   tabs.push(["setoran",  "\u{1F4B5} Setoran (Manager)"]);
+  if (isBend)  tabs.push(["imputan",  "\u{1F4D2} Imputan (Bendahara)"]);
+  if (isStaff) tabs.push(["upload",   "\u{1F4CA} Upload Excel"]);
+  tabs.push(["pencairan", "\u{1F4B8} Pencairan"]);
+  if (!tabs.some(function(t){return t[0]===_menuTab.tabungan;})) _menuTab.tabungan = "pengajuan";
+  if (_menuTab.tabungan === "setoran" && !isMgr)   _menuTab.tabungan = "pengajuan";
+  if (_menuTab.tabungan === "imputan" && !isBend)  _menuTab.tabungan = "pengajuan";
+  if (_menuTab.tabungan === "upload"  && !isStaff) _menuTab.tabungan = "pengajuan";
   var body;
-  if (_menuTab.tabungan === "setoran") body = pageTabunganSetoran();
+  if (_menuTab.tabungan === "setoran")        body = pageTabunganSetoran();
+  else if (_menuTab.tabungan === "imputan")   body = pageTabunganImputan();
+  else if (_menuTab.tabungan === "upload")    body = pageTabunganUpload();
   else if (_menuTab.tabungan === "pencairan") body = pageTabunganPencairan();
   else body = pageTabunganPengajuan();
   return '<section class="page active"><div class="container">'
@@ -4798,28 +4814,30 @@ function tgPreviewKategori(){
   el.innerHTML = _tgKatInfoHTML(kat, pk, bulan, tahun);
 }
 
-/* --- Tab: Setoran --- */
+/* --- Tab: Setoran (V3.69: MANAGER ONLY — catat PENDING, belum ke Buku Besar) --- */
 var _tgSetorRek = null;
 function pageTabunganSetoran(){
-  const isStaff = currentUser && ["bendahara","manager","admin"].includes(currentUser.role);
+  const isMgr = currentUser && ["manager","admin"].includes(currentUser.role);
+  if (!isMgr) return pageGate("Setoran Tabungan", "Setoran tabungan HANYA bisa dilakukan Manager (atau Admin). Anggota hanya bisa mengajukan di tab Pengajuan. Bendahara melakukan imputan ke Buku Besar di tab Imputan.");
   const all = tabunganRekeningRows().filter(r => r.status === "aktif");
-  const vis = all.filter(r => isStaff || String(r.anggota_id) === String(currentUser.anggota_id || currentUser.id));
+  const vis = all;   // manager lihat semua rekening aktif
   const opts = vis.map(r => '<option value="'+escapeHtml(r.id)+'"'+(_tgSetorRek&&String(_tgSetorRek)===String(r.id)?' selected':'')+'>'+escapeHtml(r.anggota_id)+' — '+escapeHtml(r.nama||r.anggota_id)+' · '+escapeHtml(_tgJenisLabel(r.jenis))+' · saldo '+fmtIDR(_tgSaldoRekening(r.id))+'</option>').join("");
   const todayISO = new Date().toISOString().slice(0,10);
-  const riwayat = tabunganSetoranRows().slice().sort((a,b) => new Date(b.tanggal||0)-new Date(a.tanggal||0)).slice(0,50)
-    .filter(s => isStaff || String(s.anggota_id) === String(currentUser.anggota_id || currentUser.id));
+  const riwayat = tabunganSetoranRows().slice().sort((a,b) => new Date(b.tanggal||0)-new Date(a.tanggal||0)).slice(0,50);
+  const nPending = tabunganSetoranRows().filter(s => !s.jurnal_id).length;
   return `
   <section class="page active">
     <div class="container">
-      <h2 class="section-title">Setoran Tabungan</h2>
-      <p class="section-sub">Setoran manual (di luar potongan otomatis). Setoran masuk menambah saldo tabungan &amp; otomatis menulis jurnal Buku Besar (Dr Kas/Bank 1950 / Cr akun tabungan sesuai jenis: 15106/15107/15109/15110). Potongan otomatis (tgl 25 / tgl 5 N+1) tercatat di sini dengan metode "potong_otomatis".</p>
+      <h2 class="section-title">Setoran Tabungan (Manager)</h2>
+      <p class="section-sub">V3.69: Setoran dicatat oleh <b>Manager</b> sebagai <b>PENDING</b> — <b>BELUM masuk Buku Besar</b>. Bendahara akan verifikasi &amp; imputan ke Buku Besar di tab <b>Imputan</b> (Dr Kas/Bank 1950 / Cr akun tabungan 15106–15110). Saldo tabungan anggota bertambah saat diimput. Potongan otomatis (tgl 25 / 5 N+1) tetap tercatat otomatis (pre-approved Bendahara) dengan metode <code>potong_otomatis</code>.</p>
       <div class="card">
         <h3>💵 Setor Tabungan</h3>
-        ${vis.length ? '<form onsubmit="submitSetorTabungan(event)"><div class="form-grid"><div class="form-group" style="grid-column:1/-1"><label>Rekening</label><select name="rekening_id" required>'+opts+'</select></div><div class="form-group"><label>Tanggal</label><input type="date" name="tanggal" required value="'+todayISO+'"></div><div class="form-group"><label>Jumlah (Rp)</label><input type="number" name="jumlah" placeholder="contoh: 500000" required min="1000"></div><div class="form-group"><label>Metode</label><select name="metode" required><option value="cash">Cash</option><option value="transfer">Transfer Bank</option><option value="potong_gaji">Potong Gaji</option></select></div><div class="form-group" style="grid-column:1/-1"><label>Keterangan (opsional)</label><input type="text" name="keterangan" placeholder="setoran bulan ..."></div></div><button class="btn btn-primary" type="submit">Simpan Setoran</button></form>' : '<p style="color:var(--muted)">Tidak ada rekening aktif. Buka rekening dulu di tab Rekening Tabungan.</p>'}
+        ${vis.length ? '<form onsubmit="submitSetorTabungan(event)"><div class="form-grid"><div class="form-group" style="grid-column:1/-1"><label>Rekening</label><select name="rekening_id" required>'+opts+'</select></div><div class="form-group"><label>Tanggal</label><input type="date" name="tanggal" required value="'+todayISO+'"></div><div class="form-group"><label>Jumlah (Rp)</label><input type="number" name="jumlah" placeholder="contoh: 500000" required min="1000"></div><div class="form-group"><label>Metode</label><select name="metode" required><option value="cash">Cash</option><option value="transfer">Transfer Bank</option><option value="potong_gaji">Potong Gaji</option></select></div><div class="form-group" style="grid-column:1/-1"><label>Keterangan (opsional)</label><input type="text" name="keterangan" placeholder="setoran bulan ..."></div></div><button class="btn btn-primary" type="submit">Simpan Setoran (PENDING)</button></form>' : '<p style="color:var(--muted)">Tidak ada rekening aktif. Buka rekening dulu di tab Pengajuan (alur: anggota ajukan → Manager setujui → Bendahara aktifkan).</p>'}
       </div>
+      ${nPending ? '<div class="card" style="margin-top:14px;border-left:4px solid #f59e0b"><b>'+nPending+' setoran PENDING</b> menunggu imputan Bendahara → pindah ke tab <b>Imputan</b> untuk posting ke Buku Besar.</div>' : ''}
       <div class="card" style="margin-top:14px">
         <h3>📋 Riwayat Setoran</h3>
-        ${riwayat.length ? '<div class="table-wrap"><table class="table-fin"><thead><tr><th>Tanggal</th><th>Anggota</th><th>Jenis</th><th class="num">Jumlah</th><th>Metode</th><th>Ket</th></tr></thead><tbody>'+riwayat.map(s=>{const r=tabunganRekeningRows().find(x=>String(x.id)===String(s.rekening_id));return '<tr><td>'+fmtTgl(s.tanggal)+'</td><td>'+escapeHtml(s.anggota_id)+'</td><td>'+escapeHtml(r?_tgJenisLabel(r.jenis):"-")+'</td><td class="num">'+fmtIDR(s.jumlah)+'</td><td>'+escapeHtml(s.metode||"-")+'</td><td style="font-size:12px;color:var(--muted)">'+escapeHtml(s.keterangan||"")+'</td></tr>';}).join("")+'</tbody></table></div>' : '<p style="color:var(--muted)">Belum ada setoran.</p>'}
+        ${riwayat.length ? '<div class="table-wrap"><table class="table-fin"><thead><tr><th>Tanggal</th><th>Anggota</th><th>Jenis</th><th class="num">Jumlah</th><th>Metode</th><th>Status</th><th>Ket</th></tr></thead><tbody>'+riwayat.map(s=>{const r=tabunganRekeningRows().find(x=>String(x.id)===String(s.rekening_id));const imputed=!!s.jurnal_id;return '<tr><td>'+fmtTgl(s.tanggal)+'</td><td>'+escapeHtml(s.anggota_id)+'</td><td>'+escapeHtml(r?_tgJenisLabel(r.jenis):"-")+'</td><td class="num">'+fmtIDR(s.jumlah)+'</td><td>'+escapeHtml(s.metode||"-")+'</td><td>'+(imputed?'<span class="badge badge-success">✓ Terimput</span>':'<span class="badge" style="background:#f59e0b;color:#fff">Pending</span>')+'</td><td style="font-size:12px;color:var(--muted)">'+escapeHtml(s.keterangan||"")+'</td></tr>';}).join("")+'</tbody></table></div>' : '<p style="color:var(--muted)">Belum ada setoran.</p>'}
       </div>
     </div>
   </section>`;
@@ -5000,7 +5018,10 @@ async function _tgRejectPengajuan(id){
   renderPage("tabungan");
 }
 
-/* --- Handler: setor tabungan (+ jurnal) --- */
+/* --- Handler: setor tabungan (V3.69: Manager catat PENDING — TIDAK langsung ke Buku Besar) ---
+   Alur baru: Manager catat setoran → jurnal_id=null (PENDING) → Bendahara imputan di tab Imputan
+   yang menulis jurnal Buku Besar + set jurnal_id. Permohonan anggota (pengajuan/pencairan) tidak
+   pernah lewat sini. Auto-potong (metode potong_otomatis_*) tetap posting langsung (pre-approved). */
 let _tgSetorBusy = false;
 async function submitSetorTabungan(e){
   e.preventDefault();
@@ -5008,6 +5029,7 @@ async function submitSetorTabungan(e){
   _tgSetorBusy = true;
   try {
     const f = e.target;
+    if (!currentUser || !["manager","admin"].includes(currentUser.role)) { toast("Setoran tabungan hanya bisa dilakukan Manager (atau Admin).","error"); return; }
     const rekening_id = f.rekening_id.value;
     const tanggal = f.tanggal.value;
     const jumlah = Math.round(Number(f.jumlah.value) || 0);
@@ -5020,36 +5042,273 @@ async function submitSetorTabungan(e){
     if (!rek) { toast("Rekening tidak ditemukan.","error"); return; }
     if (rek.status !== "aktif") { toast("Rekening tidak aktif (status: " + rek.status + ").","error"); return; }
     const anggota_id = rek.anggota_id;
-    const kpKr = _tgKpByJenis(rek.jenis);
-    const noBukti = _tgNoBuktiSetor(rek.jenis, anggota_id);
-    const uraian = "Setoran " + _tgJenisLabel(rek.jenis) + " " + (rek.nama || anggota_id) + (ket ? (" — " + ket) : "");
-    const rows = [
-      { ku:"104", kb:"01", tanggal, no_bukti:noBukti, uraian, kp:"1950", akun:_bbAkunNama("1950"), debet:jumlah, kredit:0, sub:null, ref_anggota:anggota_id },
-      { ku:"104", kb:"01", tanggal, no_bukti:noBukti, uraian, kp:kpKr, akun:_bbAkunNama(kpKr), debet:0, kredit:jumlah, sub:null, ref_anggota:anggota_id }
-    ];
-    const jurnalOk = await _bbInsertRows(rows);
-    if (jurnalOk === false) { toast("Setoran DIBATALKAN: jurnal Buku Besar gagal ditulis.","error"); return; }
     const setId = "TS-" + Date.now().toString().slice(-8);
     const setoran = {
       id: setId, rekening_id, anggota_id, tanggal, jumlah, metode, keterangan:ket,
-      jurnal_id: noBukti, created_at: new Date().toISOString(), created_by: currentUser.id
+      jurnal_id: null, created_at: new Date().toISOString(), created_by: currentUser.id
     };
     if (IS_LIVE && sb) {
       const { error } = await sb.from("tabungan_setoran").insert(setoran);
-      if (error) { toast("Jurnal tersimpan, tapi gagal catat setoran: " + error.message, "error"); return; }
+      if (error) { toast("Gagal catat setoran: " + error.message, "error"); return; }
       liveTabunganSetoran.push(setoran);
-      toast("Setoran " + fmtIDR(jumlah) + " tercatat + jurnal Buku Besar.","success");
+      toast("Setoran " + fmtIDR(jumlah) + " tercatat sebagai PENDING — BELUM masuk Buku Besar. Bendahara akan imputan di tab Imputan.","success",7000);
     } else {
       const arr = loadArr("demo_tabungan_setoran");
       arr.push(setoran);
       localStorage.setItem("demo_tabungan_setoran", JSON.stringify(arr));
-      toast("(Demo) Setoran " + fmtIDR(jumlah) + " tercatat + jurnal Buku Besar.","success");
+      toast("(Demo) Setoran " + fmtIDR(jumlah) + " PENDING — belum masuk Buku Besar. Bendahara imputan di tab Imputan.","success",7000);
     }
     _tgSetorRek = null;
     f.reset();
     await syncFromSupabase(true);
     renderPage("tabungan");
   } finally { _tgSetorBusy = false; }
+}
+
+/* ============================================================
+   V3.69 — Tab IMPUTAN (Bendahara): posting PENDING setoran → Buku Besar
+   Hanya setoran dengan jurnal_id=null (PENDING) yang ditampilkan.
+   Imputan: tulis jurnal BB (Dr Kas 1950 / Cr akun tabungan) + set jurnal_id=noBukti.
+   ============================================================ */
+function pageTabunganImputan(){
+  const isBend = currentUser && ["bendahara","admin"].includes(currentUser.role);
+  if (!isBend) return pageGate("Imputan Tabungan", "Imputan ke Buku Besar HANYA dilakukan Bendahara (atau Admin). Manager mencatat setoran di tab Setoran; permohonan anggota tidak masuk Buku Besar.");
+  const pend = tabunganSetoranRows().filter(s => !s.jurnal_id)
+    .slice().sort((a,b) => new Date(a.tanggal||0)-new Date(b.tanggal||0));
+  const total = pend.reduce((sum,s)=>sum+(Number(s.jumlah)||0),0);
+  const row = (s) => {
+    const r = tabunganRekeningRows().find(x => String(x.id) === String(s.rekening_id));
+    return '<tr><td>'+fmtTgl(s.tanggal)+'</td><td>'+escapeHtml(s.anggota_id)+'</td><td>'+(r?escapeHtml(_tgJenisLabel(r.jenis)):"-")+'</td><td>'+escapeHtml(s.metode||"-")+'</td><td class="num">'+fmtIDR(s.jumlah)+'</td><td style="font-size:12px;color:var(--muted)">'+escapeHtml(s.keterangan||"")+'</td><td><button class="btn btn-primary btn-sm" onclick="_tgImputanBendahara(\''+escapeHtml(s.id)+'\')">📒 Imputan → Buku Besar</button></td></tr>';
+  };
+  return `
+  <section class="page active">
+    <div class="container">
+      <h2 class="section-title">Imputan Tabungan (Bendahara)</h2>
+      <p class="section-sub">V3.69: Setoran PENDING (dicatat Manager) menunggu imputan Anda. Klik <b>Imputan → Buku Besar</b> untuk verifikasi &amp; tulis jurnal (Dr Kas/Bank 1950 / Cr akun tabungan 15106–15110). Setelah diimput, saldo tabungan anggota bertambah &amp; tampil di Buku Besar + Neraca. Permohonan anggota (Pengajuan/Pencairan) tidak pernah langsung masuk Buku Besar.</p>
+      <div class="card">
+        <h3>📋 Antrian Imputan (PENDING)</h3>
+        ${pend.length ? '<div style="margin-bottom:10px;font-size:13px"><b>'+pend.length+'</b> setoran pending · Total: <b>'+fmtIDR(total)+'</b></div><div class="table-wrap"><table class="table-fin"><thead><tr><th>Tanggal</th><th>Anggota</th><th>Jenis</th><th>Metode</th><th class="num">Jumlah</th><th>Ket</th><th>Aksi</th></tr></thead><tbody>'+pend.map(row).join("")+'</tbody></table></div>' : '<p style="color:var(--muted)">Tidak ada setoran pending. Manager belum mencatat setoran baru, atau semua sudah diimput.</p>'}
+      </div>
+    </div>
+  </section>`;
+}
+/* Handler: imputan bendahara — posting PENDING setoran ke Buku Besar + set jurnal_id */
+let _tgImputBusy = false;
+async function _tgImputanBendahara(id){
+  if (_tgImputBusy) return;
+  if (!currentUser || !["bendahara","admin"].includes(currentUser.role)) { toast("Imputan hanya Bendahara/Admin.","error"); return; }
+  const s = tabunganSetoranRows().find(x => String(x.id) === String(id));
+  if (!s) { toast("Setoran tidak ditemukan.","error"); return; }
+  if (s.jurnal_id) { toast("Setoran sudah diimput (jurnal_id: "+s.jurnal_id+").","info"); return; }
+  const rek = tabunganRekeningRows().find(r => String(r.id) === String(s.rekening_id));
+  if (!rek) { toast("Rekening tabungan tidak ditemukan untuk setoran ini.","error"); return; }
+  _tgImputBusy = true;
+  try {
+    const jumlah = Math.round(Number(s.jumlah) || 0);
+    const kpKr = _tgKpByJenis(rek.jenis);
+    const noBukti = _tgNoBuktiSetor(rek.jenis, s.anggota_id);
+    const uraian = "Setoran " + _tgJenisLabel(rek.jenis) + " " + (rek.nama || s.anggota_id) + (s.keterangan ? (" — " + s.keterangan) : "");
+    const rows = [
+      { ku:"104", kb:"01", tanggal:s.tanggal, no_bukti:noBukti, uraian, kp:"1950", akun:_bbAkunNama("1950"), debet:jumlah, kredit:0, sub:null, ref_anggota:s.anggota_id },
+      { ku:"104", kb:"01", tanggal:s.tanggal, no_bukti:noBukti, uraian, kp:kpKr, akun:_bbAkunNama(kpKr), debet:0, kredit:jumlah, sub:null, ref_anggota:s.anggota_id }
+    ];
+    const jurnalOk = await _bbInsertRows(rows);
+    if (jurnalOk === false) { toast("Imputan DIBATALKAN: jurnal Buku Besar gagal ditulis. Setoran tetap PENDING — coba lagi.","error"); return; }
+    const patch = { jurnal_id: noBukti };
+    if (IS_LIVE && sb) {
+      const { error } = await sb.from("tabungan_setoran").update(patch).eq("id", id);
+      if (error) { toast("Jurnal tersimpan, tapi gagal update status setoran: " + error.message + ". Hati-hati double-imput — cek Buku Besar no_bukti " + noBukti + ".","error"); return; }
+      const it = liveTabunganSetoran.find(x => String(x.id) === String(id));
+      if (it) Object.assign(it, patch);
+      toast("✅ Imputan " + fmtIDR(jumlah) + " → Buku Besar (no_bukti " + noBukti + "). Saldo tabungan & Neraca terupdate.","success");
+    } else {
+      const arr = loadArr("demo_tabungan_setoran");
+      const it = arr.find(x => String(x.id) === String(id));
+      if (it) Object.assign(it, patch);
+      localStorage.setItem("demo_tabungan_setoran", JSON.stringify(arr));
+      toast("(Demo) Imputan " + fmtIDR(jumlah) + " → Buku Besar.","success");
+    }
+    await syncFromSupabase(true);
+    renderPage("tabungan");
+  } finally { _tgImputBusy = false; }
+}
+
+/* ============================================================
+   V3.69 — Tab UPLOAD EXCEL Setoran Tabungan (Manager & Bendahara)
+   Format: ANGGOTA_ID · NAMA · JENIS · TANGGAL · JUMLAH · METODE · KETERANGAN
+   Manager upload → PENDING. Bendahara upload → opsi auto-imputan ke Buku Besar.
+   ============================================================ */
+var _tgUploadRows = null;
+function pageTabunganUpload(){
+  const isStaff = currentUser && ["manager","bendahara","admin"].includes(currentUser.role);
+  if (!isStaff) return pageGate("Upload Excel Tabungan", "Upload Excel setoran tabungan khusus Manager & Bendahara (atau Admin). Anggota tidak bisa setor langsung — hanya mengajukan.");
+  const isBend = currentUser && ["bendahara","admin"].includes(currentUser.role);
+  const nPending = tabunganSetoranRows().filter(s => !s.jurnal_id).length;
+  return `
+  <section class="page active">
+    <div class="container">
+      <h2 class="section-title">📊 Upload Excel Setoran Tabungan</h2>
+      <p class="section-sub">V3.69: Impor setoran tabungan banyak anggota sekaligus dari file Excel (.xlsx). Format kolom: <code>ANGGOTA_ID · NAMA · JENIS · TANGGAL · JUMLAH · METODE · KETERANGAN</code>. JENIS = <code>TAHARA/KURBAN/BARANG/BULANAN/LAINNYA</code>. Sistem mencari rekening <b>AKTIF</b> anggota+jenis; bila tidak ada, baris dilewati (ajukan dulu via tab Pengajuan). <b>Manager</b>: setoran jadi PENDING (belum Buku Besar). <b>Bendahara</b>: centang <i>Auto-imputan</i> untuk langsung posting jurnal ke Buku Besar.</p>
+      <div class="card">
+        <h3>📤 Upload File Excel</h3>
+        <div class="form-grid">
+          <div class="form-group" style="grid-column:1/-1"><label>File Excel (.xlsx)</label><input type="file" id="tg_up_file" accept=".xlsx" onchange="parseTabunganXlsx(this.files[0])"></div>
+          ${isBend ? '<div class="form-group" style="grid-column:1/-1"><label style="display:flex;align-items:center;gap:8px;font-weight:normal"><input type="checkbox" id="tg_up_autoimput" style="width:auto"> <b>Auto-imputan ke Buku Besar</b> (Bendahara) — tiap baris langsung dijurnal Dr Kas 1950 / Cr akun tabungan</label></div>' : '<p style="font-size:12px;color:var(--muted);grid-column:1/-1">Sebagai Manager, hasil upload akan menjadi PENDING. Bendahara melakukan imputan di tab Imputan.</p>'}
+        </div>
+        <div style="margin-top:8px"><button class="btn btn-ghost btn-sm" type="button" onclick="unduhTemplateTabungan()">⬇ Unduh Template (.xlsx)</button></div>
+        <div id="tg_up_preview" style="margin-top:12px"></div>
+      </div>
+      ${nPending ? '<div class="card" style="margin-top:14px;border-left:4px solid #f59e0b"><b>'+nPending+' setoran PENDING</b> menunggu imputan Bendahara → tab <b>Imputan</b>.</div>' : ''}
+    </div>
+  </section>`;
+}
+/* Parser: baca .xlsx → validasi → preview */
+function parseTabunganXlsx(file){
+  if (!file) return;
+  if (typeof XLSX === "undefined"){ toast("Library Excel (SheetJS) belum termuat. Refresh halaman.","error"); return; }
+  const reader = new FileReader();
+  reader.onload = function(e){
+    try {
+      const data = new Uint8Array(e.target.result);
+      const wb = XLSX.read(data, { type:"array", cellDates:true });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(ws, { defval:"", raw:false });
+      if (!rows.length){ toast("File kosong / tidak ada baris data.","error"); return; }
+      const norm = (s) => String(s||"").trim().toLowerCase().replace(/[\s_]+/g,"_");
+      const cols = {};
+      Object.keys(rows[0]).forEach(k => { cols[norm(k)] = k; });
+      const get = (r, key) => { const real = cols[key]; return real ? String(r[real]||"").trim() : ""; };
+      const parsed = [];
+      const errs = [];
+      rows.forEach((r, idx) => {
+        const anggota_id = get(r,"anggota_id") || get(r,"anggotaid") || get(r,"id_anggota");
+        const nama = get(r,"nama") || get(r,"nama_anggota");
+        const jenisRaw = (get(r,"jenis") || get(r,"jenis_tabungan") || "TAHARA").toUpperCase();
+        const jenis = (function(){ if (jenisRaw==="QURBAN") return "KURBAN"; return ["TAHARA","KURBAN","BARANG","BULANAN","LAINNYA"].includes(jenisRaw) ? jenisRaw : ""; })();
+        const tglRaw = get(r,"tanggal") || get(r,"tgl");
+        let tanggal = "";
+        if (tglRaw instanceof Date && !isNaN(tglRaw)) tanggal = tglRaw.toISOString().slice(0,10);
+        else { const s = String(tglRaw).trim(); const mISO = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (mISO) tanggal = mISO[0]; else tanggal = convTglBuku(tglRaw, new Date().getFullYear()); }
+        const jumlah = Math.round(Number(String(get(r,"jumlah")||get(r,"nominal")||get(r,"rupiah")).replace(/[^\d.-]/g,"")) || 0);
+        const metodeRaw = (get(r,"metode")||"cash").toLowerCase();
+        const metode = ["cash","transfer","potong_gaji"].includes(metodeRaw) ? metodeRaw : "cash";
+        const ket = get(r,"keterangan") || get(r,"ket") || "";
+        if (!anggota_id){ errs.push("Baris "+(idx+2)+": ANGGOTA_ID kosong."); return; }
+        if (!jenis){ errs.push("Baris "+(idx+2)+" ("+anggota_id+"): JENIS tidak valid — pakai TAHARA/KURBAN/BARANG/BULANAN/LAINNYA."); return; }
+        if (!tanggal){ errs.push("Baris "+(idx+2)+" ("+anggota_id+"): TANGGAL tidak valid — pakai YYYY-MM-DD."); return; }
+        if (jumlah < 1000){ errs.push("Baris "+(idx+2)+" ("+anggota_id+"): JUMLAH < 1000."); return; }
+        const rek = tabunganRekeningRows().find(x => String(x.anggota_id)===String(anggota_id) && String(x.jenis||"").toUpperCase()===jenis && x.status==="aktif");
+        if (!rek){ errs.push("Baris "+(idx+2)+" ("+anggota_id+", "+jenis+"): tidak ada rekening AKTIF. Ajukan dulu di tab Pengajuan."); return; }
+        parsed.push({ rekening_id:rek.id, anggota_id, nama:nama||rek.nama||anggota_id, jenis, tanggal, jumlah, metode, keterangan:ket });
+      });
+      _tgUploadRows = parsed;
+      const preview = $("tg_up_preview"); if (!preview) return;
+      const isBend = currentUser && ["bendahara","admin"].includes(currentUser.role);
+      const total = parsed.reduce((s,p)=>s+p.jumlah,0);
+      let html = "";
+      if (parsed.length){
+        const autoChk = ($("tg_up_autoimput")||{}).checked ? "checked" : "";
+        html += '<div style="margin-bottom:8px;font-size:13px"><b>'+parsed.length+'</b> baris valid · Total: <b>'+fmtIDR(total)+'</b>';
+        if (isBend) html += ' · <label style="display:inline-flex;align-items:center;gap:4px;font-weight:normal"><input type="checkbox" id="tg_up_autoimput2" style="width:auto" '+autoChk+'> Auto-imputan ke Buku Besar</label>';
+        else html += ' (akan jadi PENDING — Bendahara imputan di tab Imputan)';
+        html += '</div>';
+        html += '<div class="table-wrap" style="max-height:260px;overflow:auto"><table class="table-fin"><thead><tr><th>#</th><th>Anggota</th><th>Jenis</th><th>Tanggal</th><th class="num">Jumlah</th><th>Metode</th><th>Ket</th></tr></thead><tbody>'+parsed.map((p,i)=>'<tr><td>'+(i+1)+'</td><td>'+escapeHtml(p.anggota_id)+'</td><td>'+escapeHtml(p.jenis)+'</td><td>'+fmtTgl(p.tanggal)+'</td><td class="num">'+fmtIDR(p.jumlah)+'</td><td>'+escapeHtml(p.metode)+'</td><td style="font-size:12px">'+escapeHtml(p.keterangan)+'</td></tr>').join("")+'</tbody></table></div>';
+        html += '<div style="margin-top:10px"><button class="btn btn-primary" onclick="confirmUploadTabungan()">✅ Simpan '+(isBend?'(PENDING atau Auto-imputan)':'(PENDING)')+'</button></div>';
+      } else {
+        html += '<p style="color:var(--muted)">Tidak ada baris valid.</p>';
+      }
+      if (errs.length){
+        html += '<div class="card" style="margin-top:10px;border-left:4px solid #ef4444"><b>'+errs.length+' baris dilewati:</b><ul style="margin:6px 0 0 18px;font-size:12px">'+errs.slice(0,20).map(er=>'<li>'+escapeHtml(er)+'</li>').join('')+(errs.length>20?'<li>…+'+(errs.length-20)+' lainnya</li>':'')+'</ul></div>';
+      }
+      preview.innerHTML = html;
+      if (!parsed.length) toast(errs.length+" baris bermasalah, 0 valid.","error");
+    } catch (err){ toast("Gagal baca Excel: "+(err.message||err),"error"); }
+  };
+  reader.readAsArrayBuffer(file);
+}
+/* Simpan hasil upload → insert setoran (PENDING atau auto-imputan) */
+async function confirmUploadTabungan(){
+  if (!_tgUploadRows || !_tgUploadRows.length){ toast("Tidak ada data untuk diimpor.","error"); return; }
+  const isBend = currentUser && ["bendahara","admin"].includes(currentUser.role);
+  const autoImput = isBend && (($("tg_up_autoimput")||{}).checked || ($("tg_up_autoimput2")||{}).checked);
+  let inserted=0, imputed=0, failImp=0;
+  const now = new Date().toISOString();
+  for (const p of _tgUploadRows){
+    const setId = "TS-" + Date.now().toString().slice(-8) + "-" + inserted;
+    const setoran = { id:setId, rekening_id:p.rekening_id, anggota_id:p.anggota_id, tanggal:p.tanggal, jumlah:p.jumlah, metode:p.metode, keterangan:p.keterangan, jurnal_id:null, created_at:now, created_by:currentUser.id };
+    if (IS_LIVE && sb){
+      const { error } = await sb.from("tabungan_setoran").insert(setoran);
+      if (error){ toast("Gagal impor baris "+(inserted+1)+": "+error.message,"error"); continue; }
+      liveTabunganSetoran.push(setoran);
+    } else {
+      const arr = loadArr("demo_tabungan_setoran"); arr.push(setoran);
+      localStorage.setItem("demo_tabungan_setoran", JSON.stringify(arr));
+    }
+    inserted++;
+    if (autoImput){
+      const kpKr = _tgKpByJenis(p.jenis);
+      const noBukti = _tgNoBuktiSetor(p.jenis, p.anggota_id) + "-U" + inserted;
+      const uraian = "Setoran " + _tgJenisLabel(p.jenis) + " " + (p.nama||p.anggota_id) + (p.keterangan?(" — "+p.keterangan):"");
+      const jr = [
+        { ku:"104", kb:"01", tanggal:p.tanggal, no_bukti:noBukti, uraian, kp:"1950", akun:_bbAkunNama("1950"), debet:p.jumlah, kredit:0, sub:null, ref_anggota:p.anggota_id },
+        { ku:"104", kb:"01", tanggal:p.tanggal, no_bukti:noBukti, uraian, kp:kpKr, akun:_bbAkunNama(kpKr), debet:0, kredit:p.jumlah, sub:null, ref_anggota:p.anggota_id }
+      ];
+      const ok = await _bbInsertRows(jr);
+      if (ok === false){ failImp++; continue; }
+      if (IS_LIVE && sb){ await sb.from("tabungan_setoran").update({ jurnal_id:noBukti }).eq("id", setId); }
+      else { const a=loadArr("demo_tabungan_setoran"); const it=a.find(x=>x.id===setId); if(it) it.jurnal_id=noBukti; localStorage.setItem("demo_tabungan_setoran",JSON.stringify(a)); }
+      const live = liveTabunganSetoran.find(x=>x.id===setId); if(live) live.jurnal_id=noBukti;
+      imputed++;
+    }
+  }
+  _tgUploadRows = null;
+  const preview = $("tg_up_preview"); if (preview) preview.innerHTML = "";
+  await syncFromSupabase(true);
+  if (autoImput) toast("✅ "+inserted+" setoran terimpor · "+imputed+" diimput ke Buku Besar"+(failImp?"; "+failImp+" gagal imput (tetap PENDING)":"."),"success",8000);
+  else toast("✅ "+inserted+" setoran PENDING terimpor. Bendahara imputan di tab Imputan.","success",7000);
+  renderPage("tabungan");
+}
+/* Unduh template .xlsx (client-side, SheetJS) */
+function unduhTemplateTabungan(){
+  if (typeof XLSX === "undefined"){ toast("Library Excel (SheetJS) belum termuat. Refresh halaman.","error"); return; }
+  const header = ["ANGGOTA_ID","NAMA","JENIS","TANGGAL","JUMLAH","METODE","KETERANGAN"];
+  const sample = [
+    ["10270","AHMAD RIDWAN","TAHARA","2026-12-25",100000,"cash","setoran Desember"],
+    ["10301","SITI AMINAH","KURBAN","2026-12-25",50000,"potong_gaji","qurban sapi"],
+    ["10112","BUDI SANTOSO","BARANG","2026-12-25",200000,"transfer","tabungan barang elektronik"],
+    ["10455","DEWI LESTARI","BULANAN","2026-12-25",75000,"cash","tabungan bulanan"],
+    ["10500","JOKO WIDODO","LAINNYA","2026-12-25",150000,"cash","tabungan lainnya"]
+  ];
+  const ws = XLSX.utils.aoa_to_sheet([header, ...sample]);
+  ws["!cols"] = [{wch:12},{wch:22},{wch:12},{wch:12},{wch:14},{wch:14},{wch:30}];
+  const petunjuk = [
+    ["PETUNJUK UPLOAD SETORAN TABUNGAN (V3.69)"],
+    [""],
+    ["Aturan alur:"],
+    ["1. Setoran HANYA dicatat Manager (atau Admin). Bendahara melakukan imputan ke Buku Besar."],
+    ["2. Anggota hanya bisa mengajukan (tab Pengajuan) — permohonan TIDAK masuk Buku Besar."],
+    ["3. Yang masuk Buku Besar adalah imputan Bendahara (tab Imputan) atau auto-imputan saat upload Bendahara."],
+    [""],
+    ["Format kolom:"],
+    ["- ANGGOTA_ID : ID anggota (wajib). Harus sudah punya rekening AKTIF untuk jenis ini."],
+    ["- NAMA       : nama anggota (untuk verifikasi, opsional)."],
+    ["- JENIS      : TAHARA / KURBAN / BARANG / BULANAN / LAINNYA (wajib)."],
+    ["- TANGGAL    : YYYY-MM-DD (wajib). Format Excel date juga diterima."],
+    ["- JUMLAH     : Rupiah, minimal 1000 (wajib)."],
+    ["- METODE     : cash / transfer / potong_gaji (default: cash)."],
+    ["- KETERANGAN : catatan (opsional)."],
+    [""],
+    ["Catatan:"],
+    ["- Baris dengan ANGGOTA_ID + JENIS yang tidak punya rekening AKTIF akan dilewati (dilaporkan di preview)."],
+    ["- Ajukan rekening dulu di tab Pengajuan (alur: anggota ajukan → Manager setujui → Bendahara aktifkan)."],
+    ["- Manager upload → setoran jadi PENDING. Bendahara upload → centang Auto-imputan untuk langsung posting ke Buku Besar."]
+  ];
+  const ws2 = XLSX.utils.aoa_to_sheet(petunjuk);
+  ws2["!cols"] = [{wch:100}];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "SetoranTabungan");
+  XLSX.utils.book_append_sheet(wb, ws2, "Petunjuk");
+  XLSX.writeFile(wb, "Template_Upload_Setoran_Tabungan.xlsx");
 }
 
 /* --- Handler: ajukan pencairan --- */
