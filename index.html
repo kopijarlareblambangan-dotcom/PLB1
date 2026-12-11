@@ -4751,7 +4751,8 @@ function pageTabunganPengajuan(){
     if (stFlow === "pengajuan" && isMgr) aksi.push('<button class="btn btn-success btn-sm" onclick="_tgApproveMgrPengajuan(\''+escapeHtml(r.id)+'\')">✓ Setujui (Manager)</button>');
     if (stFlow === "disetujui_manager" && isBend) aksi.push('<button class="btn btn-primary btn-sm" onclick="_tgApproveBendPengajuan(\''+escapeHtml(r.id)+'\')">✓ Setujui (Bendahara) → Aktif</button>');
     if ((stFlow === "pengajuan" || stFlow === "disetujui_manager") && (isMgr || isBend)) aksi.push('<button class="btn btn-danger btn-sm" onclick="_tgRejectPengajuan(\''+escapeHtml(r.id)+'\')">✕ Tolak</button>');
-    if (stFlow === "aktif") aksi.push('<button class="btn btn-primary btn-sm" onclick="_menuTab.tabungan=\'setoran\';_tgSetorRek=\''+escapeHtml(r.id)+'\';renderPage(\'tabungan\')">💵 Setor Manual</button>');
+    if (stFlow === "aktif" && isMgr) aksi.push('<button class="btn btn-primary btn-sm" onclick="_menuTab.tabungan=\'setoran\';_tgSetorRek=\''+escapeHtml(r.id)+'\';renderPage(\'tabungan\')">💵 Setor Manual</button>');
+    if (stFlow === "aktif") aksi.push('<button class="btn btn-ghost btn-sm" onclick="_tgAjukanCair(\''+escapeHtml(r.id)+'\')">💸 Ajukan Pencairan</button>');
     return '<div class="card" style="text-align:left">'
       + '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">'
         + '<div><h3 style="margin:0">'+escapeHtml(r.nama||r.anggota_id)+'</h3>'
