@@ -8673,7 +8673,14 @@ function renderMd(s){
   return out.join("\n");
 }
 async function runGeminiEval(btn, targetId, promptBuilder){
-  if(!geminiKey()){ if(currentUser&&currentUser.role==="admin"){ toast("Set API Key Gemini di menu Admin → Pengaturan AI Gemini.","error",6000); nav("admin"); }else{ toast("API Key Gemini belum diatur. Hubungi Admin untuk mengaktifkan Evaluasi AI.","error",6000); } return; }
+  /* V3.72 FIX (KRITIS): JANGAN short-circuit saat geminiKey() kosong.
+     Versi lama (V3.71) punya guard `if(!geminiKey()){...toast("belum diatur"); return;}`
+     di SINI — padahal fallback ambil key dari tabel settings (settings_select_all)
+     ada di dalam callGemini, yang TIDAK PERNAH tercapai karena guard return lebih dulu.
+     Akibatnya anggota selalu lihat "API key Gemini belum diatur" meski admin sudah
+     simpan & RLS mengizinkan baca. Sekarang: biarkan callGemini resolve key
+     (SHARED_GEMINI_KEY || localStorage || fetch tabel settings bypass cache).
+     Error NO_KEY (key betul-betul tidak ada di DB) ditangani di catch. */
   const out=$(targetId); if(!out) return;
   const orig=btn?btn.innerHTML:"";
   if(btn){ btn.disabled=true; btn.innerHTML='⏳ Menganalisis… <span class="ai-spinner"></span>'; }
@@ -8685,7 +8692,16 @@ async function runGeminiEval(btn, targetId, promptBuilder){
     out.scrollIntoView({behavior:"smooth",block:"nearest"});
   }catch(e){
     const msg=String(e.message||e);
-    out.innerHTML='<div style="padding:14px;color:var(--danger);font-size:13px">⚠️ Gagal: '+escapeHtml(msg)+(msg.includes("API key")||msg.includes("model")?(currentUser&&currentUser.role==="admin"?' <button class="btn btn-ghost btn-sm" onclick="nav(\'admin\')">Buka Pengaturan AI</button>':' <span style="font-size:12px">(hubungi Admin)</span>'):'')+'</div>';
+    if(e.code==="NO_KEY"){
+      if(currentUser&&currentUser.role==="admin"){
+        toast("Set API Key Gemini di menu Admin → Pengaturan AI Gemini.","error",6000);
+        nav("admin"); out.style.display="none";
+      }else{
+        out.innerHTML='<div style="padding:14px;color:var(--danger);font-size:13px">⚠️ API Key Gemini belum diatur oleh Admin. Hubungi Admin untuk mengaktifkan Evaluasi AI.</div>';
+      }
+    }else{
+      out.innerHTML='<div style="padding:14px;color:var(--danger);font-size:13px">⚠️ Gagal: '+escapeHtml(msg)+(msg.includes("API key")||msg.includes("model")?(currentUser&&currentUser.role==="admin"?' <button class="btn btn-ghost btn-sm" onclick="nav(\'admin\')">Buka Pengaturan AI</button>':' <span style="font-size:12px">(hubungi Admin)</span>'):'')+'</div>';
+    }
   }finally{ if(btn){ btn.disabled=false; btn.innerHTML=orig; } }
 }
 function promptLapKeu(){
