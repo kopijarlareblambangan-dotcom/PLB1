@@ -8615,7 +8615,25 @@ function geminiKey(){ return (SHARED_GEMINI_KEY || localStorage.getItem("kp_gemi
 function geminiModel(){ const m=SHARED_GEMINI_MODEL || localStorage.getItem("kp_gemini_model") || ""; return GEMINI_MODELS.some(x=>x.id===m)?m:"gemini-3.5-flash-lite"; }
 function geminiModelLabel(){ const m=GEMINI_MODELS.find(x=>x.id===geminiModel()); return m?m.label:geminiModel(); }
 async function callGemini(prompt){
-  const key=geminiKey();
+  let key=geminiKey();
+  /* V3.71 FIX: anggota tidak punya localStorage kp_gemini_key (hanya admin yang simpan
+     yang diisi). geminiKey() = SHARED_GEMINI_KEY (dari sync) || localStorage || "".
+     Bila syncFromSupabase belum selesai (race) atau cache sbc_settings 5menit masih
+     kosong/stale, SHARED_GEMINI_KEY="" → anggota lihat "API key belum diatur" padahal
+     admin sudah simpan. Solusi: bila key kosong, ambil LANGSUNG dari tabel settings
+     (1 baris, bypass cache) — jaminan anggota selalu dapat key admin. */
+  if(!key && IS_LIVE && sb){
+    try{
+      const { data } = await sb.from("settings").select("key,value").in("key",["gemini_api_key","gemini_model"]);
+      if(data){
+        const m={}; data.forEach(r=>m[r.key]=r.value);
+        if(m.gemini_api_key){ SHARED_GEMINI_KEY=String(m.gemini_api_key).trim(); key=SHARED_GEMINI_KEY; }
+        if(m.gemini_model) SHARED_GEMINI_MODEL=String(m.gemini_model).trim();
+        // bust cache sbc_settings agar sync berikutnya tarik nilai baru
+        try{ localStorage.removeItem(SB_CACHE_PREFIX+"settings"); }catch(_){}
+      }
+    }catch(_){}
+  }
   if(!key){ const e=new Error("API key Gemini belum diatur. Admin dapat mengaturnya di menu Admin → Pengaturan AI Gemini."); e.code="NO_KEY"; throw e; }
   const model=geminiModel();
   const url="https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(key);
