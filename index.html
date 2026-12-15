@@ -9411,7 +9411,7 @@ function belanjaOrderHTML(o){
 function belanjaAdminPesanan(){
   var orders=belanjaOrders().filter(function(o){return o.status==="menunggu"||o.status==="diproses";});
   if(!orders.length) return '<div class="card"><div class="belanja-empty"><div class="ee-emoji"></div>Tidak ada pesanan aktif.</div></div>';
-  return '<div class="card"><div class="bs-head"><h3>Pesanan Aktif</h3><span class="bs-sub">Menunggu / Diproses</span></div>'+orders.map(belanjaAdminOrderRowHTML).join("")+'</div>';
+  return '<div class="card"><div class="bs-head"><h3>Pesanan Aktif</h3><span class="bs-sub">Menunggu / Diproses</span><button class="btn btn-sm btn-danger" style="margin-left:auto" onclick="belanjaHapusSemuaOrder([\'menunggu\',\'diproses\'])">Hapus Semua</button></div>'+orders.map(belanjaAdminOrderRowHTML).join("")+'</div>';
 }
 function belanjaAdminHistori(){
   var orders=belanjaOrders().filter(function(o){return o.status==="selesai"||o.status==="dibatalkan";});
@@ -9419,14 +9419,49 @@ function belanjaAdminHistori(){
   var totSelesai=orders.filter(function(o){return o.status==="selesai";}).reduce(function(s,o){return s+o.total;},0);
   var noJurnal=orders.filter(function(o){return o.status==="selesai"&&!o.jurnal_id;}).length;
   var syncBtn = noJurnal>0 ? ' <button class="btn btn-sm btn-primary" onclick="belanjaSyncBB(this)">Sinkronkan ke Buku Besar ('+noJurnal+')</button>' : '';
-  return '<div class="card"><div class="bs-head"><h3>Histori Belanja</h3><span class="bs-sub">Selesai/Dibatalkan · Total selesai: '+fmtIDR(totSelesai)+'</span>'+syncBtn+'</div>'+orders.map(belanjaAdminOrderRowHTML).join("")+'</div>';
+  return '<div class="card"><div class="bs-head"><h3>Histori Belanja</h3><span class="bs-sub">Selesai/Dibatalkan · Total selesai: '+fmtIDR(totSelesai)+'</span>'+syncBtn+' <button class="btn btn-sm btn-danger" onclick="belanjaHapusSemuaOrder([\'selesai\',\'dibatalkan\'])">Hapus Semua</button></div>'+orders.map(belanjaAdminOrderRowHTML).join("")+'</div>';
 }
 function belanjaAdminOrderRowHTML(o){
   var lbl={menunggu:"Menunggu Konfirmasi",diproses:"Diproses",selesai:"Selesai",dibatalkan:"Dibatalkan"};
   var foto2=function(it){return it.foto?'<img class="oi-foto" src="'+escapeHtml(it.foto)+'">':escapeHtml(it.emoji||"");};
-  var btns = o.status==="menunggu" ? '<button class="btn btn-sm btn-primary" onclick="belanjaSetStatus('+belanjaQ(o.id)+',\'diproses\')">Proses</button> <button class="btn btn-sm btn-ghost" style="color:var(--danger)" onclick="belanjaSetStatus('+belanjaQ(o.id)+',\'dibatalkan\')">Batalkan</button>'
-    : (o.status==="diproses" ? '<button class="btn btn-sm btn-primary" onclick="belanjaSetStatus('+belanjaQ(o.id)+',\'selesai\')">Selesai</button>' : '');
+  var btns = (o.status==="menunggu" ? '<button class="btn btn-sm btn-primary" onclick="belanjaSetStatus('+belanjaQ(o.id)+',\'diproses\')">Proses</button> <button class="btn btn-sm btn-ghost" style="color:var(--danger)" onclick="belanjaSetStatus('+belanjaQ(o.id)+',\'dibatalkan\')">Batalkan</button>'
+    : (o.status==="diproses" ? '<button class="btn btn-sm btn-primary" onclick="belanjaSetStatus('+belanjaQ(o.id)+',\'selesai\')">Selesai</button>' : ''))
+    + ' <button class="btn btn-sm btn-ghost" style="color:var(--danger)" onclick="belanjaOrderDelete('+belanjaQ(o.id)+')">Hapus</button>';
   return '<div class="belanja-order"><div class="oh"><div><div class="oid">'+escapeHtml(o.id)+'</div><div style="font-size:11px;color:var(--muted)">'+(function(d){try{return fmtDateID(d);}catch(e){return d;}})(o.tgl)+' · '+escapeHtml(o.anggota_nama)+' ('+escapeHtml(o.anggota_id)+') · '+escapeHtml(o.metode)+(o.jurnal_id?' · <span style="color:var(--success)">Jurnal '+escapeHtml(o.jurnal_id)+'</span>':'')+'</div></div><div class="ostat '+o.status+'">'+(lbl[o.status]||o.status)+'</div></div><div style="font-size:13px">'+o.items.map(function(it){return foto2(it)+" "+escapeHtml(it.nama)+" × "+it.qty;}).join(", ")+'</div>'+(o.hemat>0?'<div class="hemat" style="margin-top:4px">Hemat '+fmtIDR(o.hemat)+'</div>':'')+'<div style="display:flex;justify-content:space-between;margin-top:8px;font-weight:800"><span>Total</span><span style="color:var(--primary)">'+fmtIDR(o.total)+'</span></div>'+(o.catatan?'<div style="font-size:11px;color:var(--muted);margin-top:6px">'+escapeHtml(o.catatan)+'</div>':'')+(btns?'<div style="margin-top:10px;display:flex;gap:8px">'+btns+'</div>':'')+'</div>';
+}
+async function belanjaOrderDelete(oid){
+  if(!confirm("Hapus transaksi "+oid+"? Tindakan permanen.")) return;
+  if(IS_LIVE && sb){
+    try{ var r=await sb.from("belanja_orders").delete().eq("id",String(oid)); if(r&&r.error){ toast("Gagal hapus: "+r.error.message,"error"); return; } }
+    catch(e){ toast("Gagal hapus: "+e.message,"error"); return; }
+    toast("Transaksi dihapus","success");
+    try{ await syncFromSupabase(true); }catch(e){}
+    renderPage("belanja"); return;
+  }
+  var ords=belanjaOrders().filter(function(x){return String(x.id)!==String(oid);});
+  belanjaOrdersSave(ords);
+  toast("Transaksi dihapus","success"); renderPage("belanja");
+}
+async function belanjaHapusSemuaOrder(statuses){
+  var list=belanjaOrders();
+  var toDel = (statuses==="all") ? list : list.filter(function(o){return (statuses||[]).indexOf(o.status)>=0;});
+  var cnt=toDel.length;
+  if(!cnt){ toast("Tidak ada transaksi untuk dihapus","info"); return; }
+  var label = (statuses==="all") ? "SEMUA" : (statuses||[]).join("+");
+  if(!confirm("Hapus "+cnt+" transaksi ("+label+")? Permanen, tidak bisa dibatalkan.")) return;
+  if(IS_LIVE && sb){
+    try{
+      var q=sb.from("belanja_orders").delete();
+      q = (statuses==="all") ? q.neq("id","__none__") : q.in("status",statuses);
+      var r=await q; if(r&&r.error){ toast("Gagal hapus: "+r.error.message,"error"); return; }
+    }catch(e){ toast("Gagal hapus: "+e.message,"error"); return; }
+    toast(cnt+" transaksi dihapus","success");
+    try{ await syncFromSupabase(true); }catch(e){}
+    renderPage("belanja"); return;
+  }
+  var keep = (statuses==="all") ? [] : list.filter(function(o){return (statuses||[]).indexOf(o.status)<0;});
+  belanjaOrdersSave(keep);
+  toast(cnt+" transaksi dihapus","success"); renderPage("belanja");
 }
 async function belanjaSetStatus(oid, status){
   var orders=belanjaOrders(); var o=orders.filter(function(x){return x.id===oid;})[0]; if(!o) return;
