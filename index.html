@@ -721,6 +721,42 @@ input,textarea,select,[contenteditable],#cmdkIn{ -webkit-user-select:text; -moz-
 .belanja-tab.active{color:var(--primary);border-color:var(--primary)}
 .b-input{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font:13px var(--f-body);background:var(--card);color:var(--text)}
 .b-input:focus{outline:2px solid var(--primary);outline-offset:-1px}
+/* ===== V3.73: NEUMORPHISM + GLASSMORPHISM (dual light/dark) =====
+   Surface via MODE vars (--bg/--card/--neu-*). Glass via --glass-*. Aksen via swatch. */
+body{background:var(--bg)}
+.card,.stat-card,.table-wrap,.chart-wrap,.org-node,.ca-list-col,.ca-conv,.ca-wrap{
+  background:var(--card);border:1px solid var(--border);border-radius:var(--r-lg);
+  box-shadow:var(--neu-lo),var(--neu-hi)
+}
+.card-grid>.card:hover{transform:none;box-shadow:var(--neu-lo),var(--neu-hi);border-color:color-mix(in srgb,var(--primary) 22%,var(--border))}
+html[data-dark] .card,html[data-dark] .stat-card,html[data-dark] .table-wrap,html[data-dark] .chart-wrap{
+  background:var(--card)!important;border-color:var(--border)!important;box-shadow:var(--neu-lo),var(--neu-hi)
+}
+.modal,#themePopover,.chat-panel{
+  background:var(--glass-bg)!important;border:1px solid var(--glass-brd)!important;
+  backdrop-filter:blur(var(--glass-blur)) saturate(140%);-webkit-backdrop-filter:blur(var(--glass-blur)) saturate(140%);
+  box-shadow:var(--shadow-3)!important
+}
+html[data-dark] .modal,html[data-dark] #themePopover,html[data-dark] .chat-panel{
+  background:var(--glass-bg)!important;border-color:var(--glass-brd)!important
+}
+.modal-overlay{background:rgba(15,23,42,.34);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+input,select,textarea{background:var(--card);border:1px solid var(--border);border-radius:var(--r-sm);box-shadow:var(--neu-in)}
+input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:var(--neu-in),0 0 0 3px color-mix(in srgb,var(--primary) 22%,transparent)}
+.btn{box-shadow:var(--neu-lo),var(--neu-hi)}
+.btn:active:not(:disabled){box-shadow:var(--neu-in);transform:none}
+.btn-primary,.btn-blue,.btn-success,.btn-danger{box-shadow:var(--neu-lo),var(--neu-hi)}
+.tabs{background:var(--card);box-shadow:var(--neu-in);border-radius:var(--r-md)}
+.tab{box-shadow:none}
+.tab.active{box-shadow:var(--neu-hi)}
+.side-nav a.active{box-shadow:var(--neu-in)}
+.mode-btn{background:var(--card);border:1px solid var(--border);color:var(--text);padding:4px 12px;border-radius:999px;cursor:pointer;font:600 12px var(--f-body);box-shadow:var(--neu-lo),var(--neu-hi);display:inline-flex;align-items:center;gap:6px;transition:color .15s,box-shadow .15s}
+.mode-btn:hover{color:var(--primary)}
+.mode-btn:active{box-shadow:var(--neu-in)}
+.topbar .mode-btn{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);color:#e0e7ff;box-shadow:none}
+.topbar .mode-btn:hover{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.4)}
+#loginModal .modal{border-radius:22px}
+#loginModal .modal-header{border-bottom:1px solid var(--border)}
 </style>
 </head>
 <body>
@@ -7511,44 +7547,7 @@ function cetakPDF(tipe){
   th,td{border:1px solid #94a3b8;padding:5px 7px;text-align:left}th{background:#0f172a;color:#fff}
   .num{text-align:right}tr[style*="font-weight:700"]{font-weight:700}
   .footer{font-size:11px;color:#94a3b8;margin-top:20px;border-top:1px solid #e2e8f0;padding-top:8px}
-  @media print{.noprint{display:none}}
-/* ===== V3.73: NEUMORPHISM + GLASSMORPHISM (dual light/dark) =====
-   Surface via MODE vars (--bg/--card/--neu-*). Glass via --glass-*. Aksen via swatch. */
-body{background:var(--bg)}
-.card,.stat-card,.table-wrap,.chart-wrap,.org-node,.ca-list-col,.ca-conv,.ca-wrap{
-  background:var(--card);border:1px solid var(--border);border-radius:var(--r-lg);
-  box-shadow:var(--neu-lo),var(--neu-hi)
-}
-.card-grid>.card:hover{transform:none;box-shadow:var(--neu-lo),var(--neu-hi);border-color:color-mix(in srgb,var(--primary) 22%,var(--border))}
-html[data-dark] .card,html[data-dark] .stat-card,html[data-dark] .table-wrap,html[data-dark] .chart-wrap{
-  background:var(--card)!important;border-color:var(--border)!important;box-shadow:var(--neu-lo),var(--neu-hi)
-}
-.modal,#themePopover,.chat-panel{
-  background:var(--glass-bg)!important;border:1px solid var(--glass-brd)!important;
-  backdrop-filter:blur(var(--glass-blur)) saturate(140%);-webkit-backdrop-filter:blur(var(--glass-blur)) saturate(140%);
-  box-shadow:var(--shadow-3)!important
-}
-html[data-dark] .modal,html[data-dark] #themePopover,html[data-dark] .chat-panel{
-  background:var(--glass-bg)!important;border-color:var(--glass-brd)!important
-}
-.modal-overlay{background:rgba(15,23,42,.34);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
-input,select,textarea{background:var(--card);border:1px solid var(--border);border-radius:var(--r-sm);box-shadow:var(--neu-in)}
-input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:var(--neu-in),0 0 0 3px color-mix(in srgb,var(--primary) 22%,transparent)}
-.btn{box-shadow:var(--neu-lo),var(--neu-hi)}
-.btn:active:not(:disabled){box-shadow:var(--neu-in);transform:none}
-.btn-primary,.btn-blue,.btn-success,.btn-danger{box-shadow:var(--neu-lo),var(--neu-hi)}
-.tabs{background:var(--card);box-shadow:var(--neu-in);border-radius:var(--r-md)}
-.tab{box-shadow:none}
-.tab.active{box-shadow:var(--neu-hi)}
-.side-nav a.active{box-shadow:var(--neu-in)}
-.mode-btn{background:var(--card);border:1px solid var(--border);color:var(--text);padding:4px 12px;border-radius:999px;cursor:pointer;font:600 12px var(--f-body);box-shadow:var(--neu-lo),var(--neu-hi);display:inline-flex;align-items:center;gap:6px;transition:color .15s,box-shadow .15s}
-.mode-btn:hover{color:var(--primary)}
-.mode-btn:active{box-shadow:var(--neu-in)}
-.topbar .mode-btn{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);color:#e0e7ff;box-shadow:none}
-.topbar .mode-btn:hover{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.4)}
-#loginModal .modal{border-radius:22px}
-#loginModal .modal-header{border-bottom:1px solid var(--border)}
-</style></head><body>
+  @media print{.noprint{display:none}}</style></head><body>
   <div class="kop"><h1>KOPERASI PIJAR LARE BLAMBANGAN</h1><h2>PT PLN (Persero) UP3 Banyuwangi · NIK 3510180040001</h2><h2>Laporan ${labelLaporan(tipe)} — ${periode}</h2></div>
   ${table.outerHTML}
   <div class="footer">Dicetak: ${new Date().toLocaleString("id-ID")} · Portal Digital Koperasi</div>
