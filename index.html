@@ -9168,13 +9168,19 @@ function belanjaProduk(){
   if (IS_LIVE && liveBelanjaProduk && liveBelanjaProduk.length){
     return liveBelanjaProduk.map(function(p){ return {id:p.id,nama:p.nama,kategori:p.kategori,harga:Number(p.harga)||0,stok:Number(p.stok)||0,satuan:p.satuan,emoji:p.emoji||"\u{1F4E6}",foto:p.foto_url||null,diskon:Number(p.diskon)||0,promo:!!p.promo,terlaris:!!p.terlaris,desc:p.deskripsi||""}; });
   }
-  /* V3.74: LIVE tapi tabel belanja_produk kosong → pakai localStorage (edit/hapus persist),
-     fallback default. Dulu short-circuit `if(IS_LIVE){return DEFAULT}` bikin edit/hapus no-op
-     (update/delete ke tabel kosong = 0 baris no-error, lalu render tampilkan default lagi). */
-  try{ var r=localStorage.getItem("kp_belanja_produk"); if(r){ var a=JSON.parse(r); if(Array.isArray(a)&&a.length){
-    if(typeof a[0].diskon==="undefined"){ localStorage.setItem("kp_belanja_produk",JSON.stringify(BELANJA_PRODUK_DEFAULT)); return BELANJA_PRODUK_DEFAULT.slice(); }
-    return a.map(belanjaNormProduk);
-  } } }catch(e){}
+  /* V3.74: LIVE tapi tabel belanja_produk kosong → pakai localStorage (edit/hapus persist).
+     V3.75: bedakan "belum di-init" (key absent → seed default sekali) vs "user hapus semua"
+     (key ada, array [] → pertahankan 0, jangan re-seed 18 default). */
+  try{
+    var r=localStorage.getItem("kp_belanja_produk");
+    if(r!==null){
+      var a=JSON.parse(r);
+      if(Array.isArray(a)){
+        if(a.length && typeof a[0].diskon==="undefined"){ localStorage.setItem("kp_belanja_produk",JSON.stringify(BELANJA_PRODUK_DEFAULT)); return BELANJA_PRODUK_DEFAULT.slice(); }
+        return a.map(belanjaNormProduk);
+      }
+    }
+  }catch(e){}
   localStorage.setItem("kp_belanja_produk",JSON.stringify(BELANJA_PRODUK_DEFAULT));
   return BELANJA_PRODUK_DEFAULT.slice();
 }
