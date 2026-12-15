@@ -1169,7 +1169,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:v
 const SUPABASE_URL = "https://rttklfuahfnxyxbgysgm.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_I7_ASkQ-5D2pV1-SFg6jvQ_KjpE3CVW";
 const PROD_URL = "https://kopilaba-new.vercel.app"; /* URL produksi Vercel. Diisi -> email reset sandi SELALU mengarah ke produksi (walau dipicu dari localhost). WAJIB juga daftar URL ini di Supabase Auth -> Redirect URLs. */
-const IS_LIVE = (SUPABASE_URL.startsWith("http") && !SUPABASE_URL.includes("GANTI"));
+const IS_LIVE = false; /* V3.76: DEMO mode — localStorage + akun demo (admin@demo.id/koperasi123). Set true utk LIVE Supabase. */
 let sb = null;
 if (IS_LIVE) {
   sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -9715,7 +9715,13 @@ function belanjaKartuStokAdd(pid,pnama,tipe,masuk,keluar,saldo,ref,ket){
 function belanjaKartuStokProduk(pid){ return belanjaKartuStok().filter(function(r){return r.produk_id===pid;}).reverse(); }
 
 /* ---------- Supplier ---------- */
-function belanjaSupplier(){ try{ var r=localStorage.getItem("kp_belanja_supplier"); if(r){ var a=JSON.parse(r); if(Array.isArray(a)&&a.length) return a; } }catch(e){}
+function belanjaSupplier(){
+  try{
+    var r=localStorage.getItem("kp_belanja_supplier");
+    if(r!==null){ var a=JSON.parse(r); if(Array.isArray(a)) return a; }
+  }catch(e){}
+  /* V3.76: seed default hanya saat key belum ada (belum di-init). Kalau user hapus semua
+     (key ada, []), pertahankan 0 — jangan re-seed 2 default (sama dgn fix produk V3.75). */
   var def=[{id:"SUP-001",nama:"PT Sumber Pangan Jaya",kontak:"0812-3333-1111",alamat:"Banyuwangi",produk:"Sembako & Kebutuhan Pokok"},
            {id:"SUP-002",nama:"CV Minuman Segar",kontak:"0813-4444-2222",alamat:"Rogojampi",produk:"Minuman & Es"}];
   belanjaSupplierSave(def); return def; }
@@ -10022,7 +10028,7 @@ function belanjaAdminSupplier(){
   return h;
 }
 function belanjaSupplierForm(id){
-  var sups=belanjaSupplier(); var s=id?sups.find(function(x){return x.id===id;}):{id:"",nama:"",kontak:"",alamat:"",produk:""};
+  var sups=belanjaSupplier(); var s=id?sups.find(function(x){return String(x.id)===String(id);}):{id:"",nama:"",kontak:"",alamat:"",produk:""};
   belanjaModal(id?"Edit Supplier":"Tambah Supplier",
     '<label style="font-size:12px;font-weight:700">Nama Supplier</label><input class="inp" id="spNama" value="'+escapeHtml(s.nama)+'" style="width:100%;margin:4px 0 10px">'+
     '<label style="font-size:12px;font-weight:700">Kontak (HP/Email)</label><input class="inp" id="spKontak" value="'+escapeHtml(s.kontak)+'" style="width:100%;margin:4px 0 10px">'+
@@ -10033,11 +10039,11 @@ function belanjaSupplierForm(id){
 function belanjaSupplierSaveForm(id){
   var nama=document.getElementById("spNama").value.trim(); if(!nama){ toast("Nama wajib diisi","error"); return; }
   var sups=belanjaSupplier(); var obj={id:id||("SUP-"+Date.now().toString(36).toUpperCase().slice(-4)),nama:nama,kontak:document.getElementById("spKontak").value.trim(),alamat:document.getElementById("spAlamat").value.trim(),produk:document.getElementById("spProduk").value.trim()};
-  var i=sups.findIndex(function(x){return x.id===obj.id;}); if(i>=0) sups[i]=obj; else sups.push(obj); belanjaSupplierSave(sups);
+  var i=sups.findIndex(function(x){return String(x.id)===String(obj.id);}); if(i>=0) sups[i]=obj; else sups.push(obj); belanjaSupplierSave(sups);
   belanjaModalClose(); toast("Supplier tersimpan","success"); renderPage("belanja");
 }
 function belanjaSupplierDelete(id){
-  if(!confirm("Hapus supplier ini?")) return; var sups=belanjaSupplier().filter(function(x){return x.id!==id;}); belanjaSupplierSave(sups); toast("Supplier dihapus","info"); renderPage("belanja");
+  if(!confirm("Hapus supplier ini?")) return; var sups=belanjaSupplier().filter(function(x){return String(x.id)!==String(id);}); belanjaSupplierSave(sups); toast("Supplier dihapus","info"); renderPage("belanja");
 }
 /* ===== END BELANJA ELITE ===== */
 
