@@ -1169,7 +1169,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:v
 const SUPABASE_URL = "https://rttklfuahfnxyxbgysgm.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_I7_ASkQ-5D2pV1-SFg6jvQ_KjpE3CVW";
 const PROD_URL = "https://kopilaba-new.vercel.app"; /* URL produksi Vercel. Diisi -> email reset sandi SELALU mengarah ke produksi (walau dipicu dari localhost). WAJIB juga daftar URL ini di Supabase Auth -> Redirect URLs. */
-const IS_LIVE = false; /* V3.76: DEMO mode — localStorage + akun demo (admin@demo.id/koperasi123). Set true utk LIVE Supabase. */
+const IS_LIVE = (SUPABASE_URL.startsWith("http") && !SUPABASE_URL.includes("GANTI")); /* V3.77: kembali ke LIVE Supabase (revert DEMO V3.76). Fix supplier re-seed + String(id) V3.76 tetap aktif. */
 let sb = null;
 if (IS_LIVE) {
   sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
