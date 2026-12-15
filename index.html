@@ -9168,7 +9168,9 @@ function belanjaProduk(){
   if (IS_LIVE && liveBelanjaProduk && liveBelanjaProduk.length){
     return liveBelanjaProduk.map(function(p){ return {id:p.id,nama:p.nama,kategori:p.kategori,harga:Number(p.harga)||0,stok:Number(p.stok)||0,satuan:p.satuan,emoji:p.emoji||"\u{1F4E6}",foto:p.foto_url||null,diskon:Number(p.diskon)||0,promo:!!p.promo,terlaris:!!p.terlaris,desc:p.deskripsi||""}; });
   }
-  if (IS_LIVE){ return BELANJA_PRODUK_DEFAULT.slice(); }
+  /* V3.74: LIVE tapi tabel belanja_produk kosong → pakai localStorage (edit/hapus persist),
+     fallback default. Dulu short-circuit `if(IS_LIVE){return DEFAULT}` bikin edit/hapus no-op
+     (update/delete ke tabel kosong = 0 baris no-error, lalu render tampilkan default lagi). */
   try{ var r=localStorage.getItem("kp_belanja_produk"); if(r){ var a=JSON.parse(r); if(Array.isArray(a)&&a.length){
     if(typeof a[0].diskon==="undefined"){ localStorage.setItem("kp_belanja_produk",JSON.stringify(BELANJA_PRODUK_DEFAULT)); return BELANJA_PRODUK_DEFAULT.slice(); }
     return a.map(belanjaNormProduk);
@@ -9585,7 +9587,7 @@ function belanjaFotoPilih(ev){
   r.readAsDataURL(f);
 }
 function belanjaProdukForm(id){
-  var p = id ? belanjaProduk().filter(function(x){return x.id===id;})[0] : null;
+  var p = id ? belanjaProduk().filter(function(x){return String(x.id)===String(id);})[0] : null;
   belanjaEnsureProdukModal();
   window._belanjaFotoTmp=null;
   var g=function(eid,val){ var el=document.getElementById(eid); if(el) el.value=val==null?"":val; };
@@ -9629,10 +9631,10 @@ async function belanjaProdukSaveForm(){
   var fotoBaru=window._belanjaFotoTmp||null;
   if(!nama){ toast("Nama produk wajib diisi","info"); return; }
   if(harga<=0){ toast("Harga harus > 0","info"); return; }
-  if (IS_LIVE && sb){
+  if (IS_LIVE && sb && liveBelanjaProduk && liveBelanjaProduk.length){
     var row={nama:nama,kategori:kategori,harga:harga,hpp:hpp,stok:stok,satuan:satuan,emoji:emoji,deskripsi:desc,diskon:diskon,promo:promo,terlaris:terlaris};
     if(id){
-      var ex=liveBelanjaProduk.find(function(x){return x.id===id;});
+      var ex=liveBelanjaProduk.find(function(x){return String(x.id)===String(id);});
       var fotoFinal=fotoBaru||(ex&&ex.foto_url)||null;
       if(fotoFinal) row.foto_url=fotoFinal; else row.foto_url=null;
       var {error}=await belanjaLiveWrite("belanja_produk",row,id);
@@ -9650,10 +9652,10 @@ async function belanjaProdukSaveForm(){
   }
   var produk=belanjaProduk();
   if(id){
-    var p=produk.filter(function(x){return x.id===id;})[0];
+    var p=produk.filter(function(x){return String(x.id)===String(id);})[0];
     if(p){ var fotoFinal2=fotoBaru||(p.foto||null); Object.assign(p,{nama:nama,kategori:kategori,harga:harga,hpp:hpp,stok:stok,satuan:satuan,emoji:emoji,desc:desc,diskon:diskon,promo:promo,terlaris:terlaris,foto:fotoFinal2}); }
   }else{
-    var nid2="P"+String(produk.length+1).padStart(2,"0"); while(produk.filter(function(x){return x.id===nid2;}).length) nid2="P"+Math.random().toString(36).slice(2,5).toUpperCase();
+    var nid2="P"+String(produk.length+1).padStart(2,"0"); while(produk.filter(function(x){return String(x.id)===String(nid2);}).length) nid2="P"+Math.random().toString(36).slice(2,5).toUpperCase();
     produk.push({id:nid2,nama:nama,kategori:kategori,harga:harga,hpp:hpp,stok:stok,satuan:satuan,emoji:emoji,desc:desc,diskon:diskon,promo:promo,terlaris:terlaris,foto:fotoBaru});
   }
   belanjaProdukSave(produk); belanjaProdukClose();
@@ -9661,12 +9663,12 @@ async function belanjaProdukSaveForm(){
 }
 async function belanjaProdukDelete(id){
   if(!confirm("Hapus produk ini?")) return;
-  if (IS_LIVE && sb){
+  if (IS_LIVE && sb && liveBelanjaProduk && liveBelanjaProduk.length){
     var {error}=await sb.from("belanja_produk").delete().eq("id",id);
     if(error){ toast("Gagal hapus: "+error.message,"error"); return; }
     toast("Produk dihapus","success"); await syncFromSupabase(true); renderPage("belanja"); return;
   }
-  var produk=belanjaProduk().filter(function(x){return x.id!==id;}); belanjaProdukSave(produk);
+  var produk=belanjaProduk().filter(function(x){return String(x.id)!==String(id);}); belanjaProdukSave(produk);
   toast("Produk dihapus","success"); renderPage("belanja");
 }
 
