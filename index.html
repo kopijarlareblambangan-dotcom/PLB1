@@ -9434,8 +9434,12 @@ async function belanjaOrderDelete(oid){
   if(IS_LIVE && sb){
     try{ var r=await sb.from("belanja_orders").delete().eq("id",String(oid)); if(r&&r.error){ toast("Gagal hapus: "+r.error.message,"error"); return; } }
     catch(e){ toast("Gagal hapus: "+e.message,"error"); return; }
-    toast("Transaksi dihapus","success");
     try{ await syncFromSupabase(true); }catch(e){}
+    /* V3.80: deteksi RLS block — policy order_delete belum ada → 0 baris dihapus,
+       order tetap ada setelah sync. Beri pesan actionable. */
+    var masih=belanjaOrders().some(function(x){return String(x.id)===String(oid);});
+    if(masih){ toast("Hapus DIBLOKIR RLS. Jalankan migration v7b (policy order_delete) di Supabase SQL Editor — lihat file migration_v7b_belanja_orders_delete_policy.sql","error",9000); return; }
+    toast("Transaksi dihapus","success");
     renderPage("belanja"); return;
   }
   var ords=belanjaOrders().filter(function(x){return String(x.id)!==String(oid);});
@@ -9455,8 +9459,11 @@ async function belanjaHapusSemuaOrder(statuses){
       q = (statuses==="all") ? q.neq("id","__none__") : q.in("status",statuses);
       var r=await q; if(r&&r.error){ toast("Gagal hapus: "+r.error.message,"error"); return; }
     }catch(e){ toast("Gagal hapus: "+e.message,"error"); return; }
-    toast(cnt+" transaksi dihapus","success");
     try{ await syncFromSupabase(true); }catch(e){}
+    /* V3.80: deteksi RLS block — cek sisa transaksi target status */
+    var sisa=(statuses==="all") ? belanjaOrders().length : belanjaOrders().filter(function(o){return (statuses||[]).indexOf(o.status)>=0;}).length;
+    if(sisa>0){ toast("Hapus DIBLOKIR RLS — "+sisa+" transaksi tersisa. Jalankan migration v7b (policy order_delete) di Supabase SQL Editor — lihat file migration_v7b_belanja_orders_delete_policy.sql","error",9000); return; }
+    toast(cnt+" transaksi dihapus","success");
     renderPage("belanja"); return;
   }
   var keep = (statuses==="all") ? [] : list.filter(function(o){return (statuses||[]).indexOf(o.status)<0;});
