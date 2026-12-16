@@ -109,10 +109,20 @@ nav.main a:focus-visible{outline-offset:-2px}
 /* ===== V3.48: sidebar kiri menu informasi ===== */
 .shell{display:flex;align-items:flex-start;max-width:1440px;margin:0 auto;padding:0 20px;gap:22px}
 .side-nav{position:sticky;top:124px;width:188px;flex-shrink:0;padding:18px 0 24px;display:flex;flex-direction:column;gap:2px;align-self:flex-start}
-.side-nav-head{font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;padding:6px 12px 10px}
+.side-nav-head{display:flex;justify-content:space-between;align-items:center;font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;padding:6px 12px 10px}
 .side-nav a{display:flex;align-items:center;gap:9px;padding:10px 12px;border-radius:var(--r-md);color:var(--text);font-size:13.5px;font-weight:600;transition:background .15s,color .15s;text-decoration:none;white-space:nowrap}
 .side-nav a:hover{background:color-mix(in srgb,var(--primary) 9%,var(--light));color:var(--primary);text-decoration:none}
 .side-nav a.active{background:color-mix(in srgb,var(--primary) 13%,var(--card));color:var(--primary);box-shadow:inset 3px 0 0 var(--accent)}
+/* V3.87: menu kiri collapsible (minimize ke kiri) + maximize tampilan */
+.side-collapse-btn{background:none;border:none;color:var(--muted);font-size:17px;font-weight:700;cursor:pointer;padding:0 2px;line-height:1;border-radius:5px;transition:background .15s,color .15s}
+.side-collapse-btn:hover{color:var(--primary);background:color-mix(in srgb,var(--primary) 12%,transparent)}
+.side-expand-btn{position:fixed;left:0;top:50%;transform:translateY(-50%);z-index:200;background:var(--card);border:1px solid var(--border);border-left:none;border-radius:0 10px 10px 0;width:22px;height:60px;color:var(--muted);font-size:18px;font-weight:700;cursor:pointer;box-shadow:2px 0 10px rgba(0,0,0,.08);display:none;align-items:center;justify-content:center;transition:background .15s,color .15s}
+.side-expand-btn:hover{background:color-mix(in srgb,var(--primary) 12%,var(--card));color:var(--primary)}
+.shell{transition:gap .25s ease}
+.side-nav{transition:width .25s ease,opacity .2s ease,transform .25s ease,padding .25s ease;overflow:hidden}
+body.side-collapsed .side-nav{width:0;min-width:0;padding:0;opacity:0;transform:translateX(-24px);pointer-events:none}
+body.side-collapsed .shell{gap:0}
+body.side-collapsed .side-expand-btn{display:flex}
 #pages{flex:1;min-width:0}
 @media(max-width:900px){
   .shell{flex-direction:column;padding:0 14px;gap:0}
@@ -819,8 +829,9 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:v
 
 <!-- ===== Pages container — content injected by JS below this point ===== -->
 <div class="shell">
+  <button class="side-expand-btn" onclick="toggleSideNav()" title="Tampilkan menu Informasi" aria-label="Tampilkan menu samping">›</button>
   <aside class="side-nav" id="sideNav" aria-label="Menu informasi">
-    <div class="side-nav-head">Informasi</div>
+    <div class="side-nav-head"><span>Informasi</span><button class="side-collapse-btn" onclick="toggleSideNav()" title="Sembunyikan menu — perluas tampilan" aria-label="Sembunyikan menu samping">‹</button></div>
     <a href="#" data-page="profil">Profil</a>
     <a href="#" data-page="visi">Visi &amp; Misi</a>
     <a href="#" data-page="struktur">Pengurus</a>
@@ -3000,6 +3011,7 @@ function setMode(m, save){
   document.querySelectorAll("[data-modebtn]").forEach(b=> b.classList.toggle("on", b.dataset.modebtn===m));
 }
 function toggleMode(){ const cur=localStorage.getItem("kp_mode")||"light"; setMode(cur==="dark"?"light":"dark", true); }
+function toggleSideNav(){ var c=document.body.classList.toggle("side-collapsed"); try{ localStorage.setItem("kp_side_collapsed", c?"1":"0"); }catch(e){} setTimeout(function(){ window.dispatchEvent(new Event("resize")); }, 280); }
 function toggleThemePopover(e){
   if (e) e.stopPropagation();
   const p = $("themePopover"); if (!p) return;
@@ -9177,6 +9189,7 @@ async function syncFromSupabase(forceRefresh=false){
 
 window.addEventListener("DOMContentLoaded", () => {
   applyTheme();
+  try{ if(localStorage.getItem("kp_side_collapsed")==="1") document.body.classList.add("side-collapsed"); }catch(e){}
   updateUserUI();
   nav("beranda");
   // Close modal on overlay click
