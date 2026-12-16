@@ -1415,6 +1415,7 @@ let liveKegiatan = [];
 let livePenghapusanQueue = [];
 let liveBelanjaProduk = [];   // V3.60.25: produk toko (LIVE)
 let liveBelanjaOrders = [];   // V3.60.25: pesanan belanja (LIVE)
+let liveKpCustom = [];          // V3.81: Kode Perkiraan custom (LIVE, dari tabel kode_perkiraan)
 let liveTabunganRekening = [];  // V3.64: rekening tabungan TAHARA/Qurban (LIVE)
 let liveTabunganSetoran = [];   // V3.64: setoran tabungan (LIVE)
 let liveTabunganPencairan = []; // V3.64: pencairan tabungan (LIVE)
@@ -2367,6 +2368,8 @@ function pageInput(){
     return pageGate("Input Laporan", "Halaman ini khusus untuk Bendahara, Sekretaris &amp; Admin.");
   }
   const isSek = currentUser.role === "sekretaris";
+  const isMgr = currentUser && ["manager","admin"].includes(currentUser.role);
+  kpCustomMerge(); // V3.81: pastikan KP custom termuat sebelum render dropdown/tabel
   const _vTabs = isSek ? ["in-kegiatan"] : ["in-bb","in-pinjaman","in-pelunasan","in-setoran","in-kegiatan","in-lapkeu"];
   const atab = _vTabs.includes(inputActiveTab) ? inputActiveTab : _vTabs[0];
   return `
@@ -2402,11 +2405,12 @@ function pageInput(){
           </form>
           <details style="margin-top:14px">
             <summary style="cursor:pointer;font-size:13px;color:var(--muted)">Daftar Kode Perkiraan (Chart of Accounts)</summary>
+            ${isMgr ? `<div style="margin:10px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center"><button class="btn btn-primary btn-sm" onclick="kpToggleTambah()">+ Tambah Kode Perkiraan</button><span style="font-size:11px;color:var(--muted)">Manager/Admin: kode tersimpan ke DB, sync ke semua user</span></div><div id="kpTambahBox" style="display:none;margin-bottom:12px"><div class="form-grid" style="max-width:640px"><div class="form-group"><label>Kode KP</label><input id="kpKode" placeholder="contoh: 15205" style="max-width:120px"></div><div class="form-group"><label>Nama Akun</label><input id="kpNama" placeholder="contoh: Modal Usaha"></div><div class="form-group"><label>Kelompok</label><select id="kpKel">${kpKelompokOptions()}</select></div><div class="form-group" style="grid-column:1/-1"><button class="btn btn-primary btn-sm" type="button" onclick="kpSubmitForm()">Simpan Kode</button> <span style="font-size:11px;color:var(--muted)">Neraca/SHU/saldo normal diisi otomatis dari kelompok</span></div></div></div>` : ``}
             <div class="table-wrap" style="margin-top:8px">
               <table style="font-size:12px">
-                <thead><tr><th>KP</th><th>Nama Akun</th><th>Kelompok</th></tr></thead>
+                <thead><tr><th>KP</th><th>Nama Akun</th><th>Kelompok</th>${isMgr?'<th>Aksi</th>':''}</tr></thead>
                 <tbody>
-                  ${Object.entries(CHART_OF_ACCOUNTS).map(([k,v])=>`<tr><td><code>${k}</code></td><td>${v.nama}</td><td>${v.kel}</td></tr>`).join("")}
+                  ${Object.entries(CHART_OF_ACCOUNTS).map(([k,v])=>`<tr><td><code>${k}</code></td><td>${v.nama}</td><td>${v.kel}</td>${isMgr?'<td>'+(kpCustomIsCustom(k)?'<button class="btn btn-del btn-sm" title="Hapus kode custom" onclick="kpCustomDelete(\''+k+'\')"></button>':'<span style="color:var(--muted);font-size:10px">bawaan</span>')+'</td>':''}</tr>`).join("")}
                 </tbody>
               </table>
             </div>
@@ -4360,6 +4364,81 @@ let uppParsedPairs = [];  // V3.37: pasangan (bulan,tahun) unik yg akan diimpor
 const KB_LABELS = { "01":"Kas", "04":"Bank BSI", "08":"Bank Mandiri", "69":"Memorial" };
 function kbNama(kb){ var k=String(kb||"").trim(); return KB_LABELS[k] || (k?("KB "+k):"-"); }
 function _bbAkunNama(kp){ return (CHART_OF_ACCOUNTS[kp] && CHART_OF_ACCOUNTS[kp].nama) || kp; }
+/* ---------- V3.81: Kode Perkiraan custom (tambah/hapus oleh manager/admin) ---------- */
+function kpCustomAll(){
+  if (IS_LIVE && liveKpCustom && liveKpCustom.length) return liveKpCustom;
+  try{ var r=localStorage.getItem("kp_chart_custom"); if(r) return JSON.parse(r)||[]; }catch(e){}
+  return [];
+}
+function kpCustomLocalSave(arr){ try{ localStorage.setItem("kp_chart_custom", JSON.stringify(arr||[])); }catch(e){} }
+function kpCustomIsCustom(kode){ return kpCustomAll().some(function(c){return String(c.kode)===String(kode);}); }
+function kpCustomMerge(){
+  var arr=kpCustomAll();
+  arr.forEach(function(c){
+    CHART_OF_ACCOUNTS[c.kode] = { nama:c.nama, kel:c.kel,
+      neraca:(c.neraca||null), shu:(c.shu||null), normal:(c.normal||"D") };
+  });
+}
+function kpDefaultsForKel(kel){
+  var m={
+    "Aktiva Lancar":{neraca:"aktiva_lancar",shu:null,normal:"D"},
+    "Aktiva Tetap":{neraca:"aktiva_tetap",shu:null,normal:"D"},
+    "Ekuitas Anggota":{neraca:"ekuitas",shu:null,normal:"K"},
+    "Ekuitas":{neraca:"ekuitas",shu:null,normal:"K"},
+    "Kewajiban Lain":{neraca:"kewajiban_jp",shu:null,normal:"K"},
+    "Pendapatan":{neraca:null,shu:"pendapatan",normal:"K"},
+    "Beban":{neraca:null,shu:"beban",normal:"D"}
+  };
+  return m[kel] || {neraca:null,shu:null,normal:"D"};
+}
+function kpKelompokOptions(){
+  var kels=["Aktiva Lancar","Aktiva Tetap","Ekuitas Anggota","Ekuitas","Kewajiban Lain","Pendapatan","Beban"];
+  return kels.map(function(k){return '<option value="'+k+'">'+k+'</option>';}).join("");
+}
+function kpToggleTambah(){
+  var box=document.getElementById("kpTambahBox");
+  if(box){ box.style.display = box.style.display==="none" ? "" : "none"; }
+}
+async function kpSubmitForm(){
+  var kode=(document.getElementById("kpKode")||{}).value||"";
+  var nama=(document.getElementById("kpNama")||{}).value||"";
+  var kel=(document.getElementById("kpKel")||{}).value||"";
+  kode=kode.trim(); nama=nama.trim();
+  if(!kode||!nama){ toast("Kode & Nama wajib diisi","error"); return; }
+  if(!/^[0-9A-Za-z]+$/.test(kode)){ toast("Kode hanya boleh huruf/angka (tanpa spasi)","error"); return; }
+  if(CHART_OF_ACCOUNTS[kode] && !kpCustomIsCustom(kode)){ toast("Kode "+kode+" sudah ada (bawaan sistem)","error"); return; }
+  var d=kpDefaultsForKel(kel);
+  var ok=await kpCustomAdd(kode,nama,kel,d.neraca,d.shu,d.normal);
+  if(ok){ var box=document.getElementById("kpTambahBox"); if(box) box.style.display="none"; renderPage("input"); }
+}
+async function kpCustomAdd(kode,nama,kel,neraca,shu,normal){
+  if (IS_LIVE && sb){
+    try{
+      var r=await sb.from("kode_perkiraan").upsert({kode:kode,nama:nama,kel:kel,neraca:neraca||null,shu:shu||null,normal:normal||"D",created_by:currentUser.id});
+      if(r&&r.error){ toast("Gagal simpan: "+r.error.message,"error"); return false; }
+    }catch(e){ toast("Gagal simpan: "+e.message,"error"); return false; }
+  } else {
+    var arr=kpCustomAll().filter(function(c){return String(c.kode)!==String(kode);});
+    arr.push({kode:kode,nama:nama,kel:kel,neraca:neraca||null,shu:shu||null,normal:normal||"D"});
+    kpCustomLocalSave(arr);
+  }
+  kpCustomMerge();
+  toast("Kode Perkiraan "+kode+" disimpan","success");
+  return true;
+}
+async function kpCustomDelete(kode){
+  if(!confirm("Hapus kode custom "+kode+"? Transaksi lama yg pakai kode ini tetap utuh (nama sudah tercatat).")) return;
+  if (IS_LIVE && sb){
+    try{ var r=await sb.from("kode_perkiraan").delete().eq("kode",String(kode)); if(r&&r.error){ toast("Gagal hapus: "+r.error.message,"error"); return; } }
+    catch(e){ toast("Gagal hapus: "+e.message,"error"); return; }
+  } else {
+    var arr=kpCustomAll().filter(function(c){return String(c.kode)!==String(kode);});
+    kpCustomLocalSave(arr);
+  }
+  delete CHART_OF_ACCOUNTS[kode];
+  toast("Kode "+kode+" dihapus","success");
+  renderPage("input");
+}
 function _pelunasanNoBukti(pel){
   const MM=String(Number(pel.bulan)||1).padStart(2,"0");
   const YYYY=Number(pel.tahun)||new Date().getFullYear();
@@ -8894,19 +8973,22 @@ async function syncFromSupabase(forceRefresh=false){
       return all;
     } catch(e){ return null; }
   };
-  const [anggota, kegiatan, shuItems, neracaItems, pinjaman, settings, bukuBesar, pengurus, lapKeu, pengajuan, pelunasan, simpananWajib, penghapusanQueue, belanjaProdukTb, belanjaOrdersTb, tabunganRkTb, tabunganStTb, tabunganPcTb] = await Promise.all([
+  const [anggota, kegiatan, shuItems, neracaItems, pinjaman, settings, bukuBesar, pengurus, lapKeu, pengajuan, pelunasan, simpananWajib, penghapusanQueue, belanjaProdukTb, belanjaOrdersTb, tabunganRkTb, tabunganStTb, tabunganPcTb, kodePerkiraanTb] = await Promise.all([
     fetchTable("anggota"), fetchTable("kegiatan"), fetchTable("shu_items"),
     fetchTable("neraca_items"), fetchTable("pinjaman"), fetchTable("settings"),
     fetchTable("buku_besar"), fetchTable("pengurus"), fetchTable("laporan_keuangan"),
     fetchTable("pengajuan_pinjaman"), fetchTable("pelunasan_pinjaman"), fetchTable("simpanan_wajib_bulanan"),
     fetchTable("penghapusan_queue"),
     fetchTable("belanja_produk"), fetchTable("belanja_orders"),
-    fetchTable("tabungan_rekening"), fetchTable("tabungan_setoran"), fetchTable("tabungan_pencairan")
+    fetchTable("tabungan_rekening"), fetchTable("tabungan_setoran"), fetchTable("tabungan_pencairan"),
+    fetchTable("kode_perkiraan")
   ]);
   let changed = false;
   // BELANJA (V3.60.25)
   if (belanjaProdukTb) liveBelanjaProduk = belanjaProdukTb;
   if (belanjaOrdersTb) liveBelanjaOrders = belanjaOrdersTb;
+  if (kodePerkiraanTb) liveKpCustom = kodePerkiraanTb;
+  kpCustomMerge(); // V3.81: merge KP custom ke CHART_OF_ACCOUNTS
   if (tabunganRkTb) liveTabunganRekening = tabunganRkTb;
   if (tabunganStTb) liveTabunganSetoran = tabunganStTb;
   if (tabunganPcTb) liveTabunganPencairan = tabunganPcTb;
