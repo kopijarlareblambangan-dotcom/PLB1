@@ -2405,7 +2405,7 @@ function pageInput(){
           </form>
           <details style="margin-top:14px">
             <summary style="cursor:pointer;font-size:13px;color:var(--muted)">Daftar Kode Perkiraan (Chart of Accounts)</summary>
-            ${isMgr ? `<div style="margin:10px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center"><button class="btn btn-primary btn-sm" onclick="kpToggleTambah()">+ Tambah Kode Perkiraan</button><span style="font-size:11px;color:var(--muted)">Manager/Admin: kode tersimpan ke DB, sync ke semua user</span></div><div id="kpTambahBox" style="display:none;margin-bottom:12px"><div class="form-grid" style="max-width:640px"><div class="form-group"><label>Kode KP</label><input id="kpKode" placeholder="contoh: 15205" style="max-width:120px"></div><div class="form-group"><label>Nama Akun</label><input id="kpNama" placeholder="contoh: Modal Usaha"></div><div class="form-group"><label>Kelompok</label><select id="kpKel">${kpKelompokOptions()}</select></div><div class="form-group" style="grid-column:1/-1"><button class="btn btn-primary btn-sm" type="button" onclick="kpSubmitForm()">Simpan Kode</button> <span style="font-size:11px;color:var(--muted)">Neraca/SHU/saldo normal diisi otomatis dari kelompok</span></div></div></div>` : ``}
+            ${isMgr ? `<div style="margin:10px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center"><button class="btn btn-primary btn-sm" onclick="kpToggleTambah()">+ Tambah Kode Perkiraan</button><button class="btn btn-del btn-sm" onclick="kpToggleHapus()">Hapus Kode KP</button><span style="font-size:11px;color:var(--muted)">Manager/Admin: kode tersimpan ke DB, sync ke semua user</span></div><div id="kpHapusBox" style="display:none;margin-bottom:12px"><p style="font-size:12px;color:var(--muted);margin:0 0 8px">Daftar kode custom yang bisa dihapus. Kode bawaan sistem tidak bisa dihapus. Transaksi lama yang memakai kode ini tetap utuh (nama akun sudah tercatat saat input).</p>${kpCustomAll().length ? `<div class="table-wrap"><table style="font-size:12px"><thead><tr><th>KP</th><th>Nama Akun</th><th>Kelompok</th><th style="width:90px"></th></tr></thead><tbody>${kpCustomAll().map(function(c){return '<tr><td><code>'+c.kode+'</code></td><td>'+escapeHtml(c.nama)+'</td><td>'+escapeHtml(c.kel)+'</td><td><button class="btn btn-del btn-sm" onclick="kpCustomDelete(\''+c.kode+'\')">Hapus</button></td></tr>';}).join("")}</tbody></table></div>` : '<p style="font-size:12px;color:var(--muted);padding:8px 0">Belum ada kode custom. Tambahkan dengan tombol "+ Tambah Kode Perkiraan" di atas.</p>'}</div><div id="kpTambahBox" style="display:none;margin-bottom:12px"><div class="form-grid" style="max-width:640px"><div class="form-group"><label>Kode KP</label><input id="kpKode" placeholder="contoh: 15205" style="max-width:120px"></div><div class="form-group"><label>Nama Akun</label><input id="kpNama" placeholder="contoh: Modal Usaha"></div><div class="form-group"><label>Kelompok</label><select id="kpKel">${kpKelompokOptions()}</select></div><div class="form-group" style="grid-column:1/-1"><button class="btn btn-primary btn-sm" type="button" onclick="kpSubmitForm()">Simpan Kode</button> <span style="font-size:11px;color:var(--muted)">Neraca/SHU/saldo normal diisi otomatis dari kelompok</span></div></div></div>` : ``}
             <div class="table-wrap" style="margin-top:8px">
               <table style="font-size:12px">
                 <thead><tr><th>KP</th><th>Nama Akun</th><th>Kelompok</th>${isMgr?'<th>Aksi</th>':''}</tr></thead>
@@ -4399,6 +4399,10 @@ function kpToggleTambah(){
   var box=document.getElementById("kpTambahBox");
   if(box){ box.style.display = box.style.display==="none" ? "" : "none"; }
 }
+function kpToggleHapus(){
+  var box=document.getElementById("kpHapusBox");
+  if(box){ box.style.display = box.style.display==="none" ? "" : "none"; }
+}
 async function kpSubmitForm(){
   var kode=(document.getElementById("kpKode")||{}).value||"";
   var nama=(document.getElementById("kpNama")||{}).value||"";
@@ -4417,6 +4421,11 @@ async function kpCustomAdd(kode,nama,kel,neraca,shu,normal){
       var r=await sb.from("kode_perkiraan").upsert({kode:kode,nama:nama,kel:kel,neraca:neraca||null,shu:shu||null,normal:normal||"D",created_by:currentUser.id});
       if(r&&r.error){ toast("Gagal simpan: "+r.error.message,"error"); return false; }
     }catch(e){ toast("Gagal simpan: "+e.message,"error"); return false; }
+    // V3.82: update liveKpCustom + cache lokal supaya KP baru LANGSUNG muncul
+    // (tanpa tunggu sync berikutnya). Tanpa ini, kpCustomMerge() baca data stale.
+    liveKpCustom = (liveKpCustom||[]).filter(function(c){return String(c.kode)!==String(kode);});
+    liveKpCustom.push({kode:kode,nama:nama,kel:kel,neraca:neraca||null,shu:shu||null,normal:normal||"D"});
+    try{ sbCacheSet("kode_perkiraan", liveKpCustom); }catch(e){}
   } else {
     var arr=kpCustomAll().filter(function(c){return String(c.kode)!==String(kode);});
     arr.push({kode:kode,nama:nama,kel:kel,neraca:neraca||null,shu:shu||null,normal:normal||"D"});
@@ -4431,6 +4440,9 @@ async function kpCustomDelete(kode){
   if (IS_LIVE && sb){
     try{ var r=await sb.from("kode_perkiraan").delete().eq("kode",String(kode)); if(r&&r.error){ toast("Gagal hapus: "+r.error.message,"error"); return; } }
     catch(e){ toast("Gagal hapus: "+e.message,"error"); return; }
+    // V3.82: update liveKpCustom + cache lokal supaya langsung hilang dari list
+    liveKpCustom = (liveKpCustom||[]).filter(function(c){return String(c.kode)!==String(kode);});
+    try{ sbCacheSet("kode_perkiraan", liveKpCustom); }catch(e){}
   } else {
     var arr=kpCustomAll().filter(function(c){return String(c.kode)!==String(kode);});
     kpCustomLocalSave(arr);
