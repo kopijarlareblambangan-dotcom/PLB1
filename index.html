@@ -1652,6 +1652,7 @@ function postLogin(){
     loadAnggota().catch(()=>{});
     loadPengurus().catch(()=>{});
     loadLapKeu().catch(()=>{});
+    loadKpCustom().catch(()=>{}); // V3.84: load KP custom supaya muncul di dropdown/tabel/Hapus
   }
   nav("beranda");
 }
@@ -4389,6 +4390,19 @@ function kpSortedCustom(){
   return kpCustomAll().slice().sort(function(a,b){
     return String(a.kode).localeCompare(String(b.kode), undefined, {numeric:true, sensitivity:"base"});
   });
+}
+// V3.84: load KP custom saat login (postLogin tidak panggil syncFromSupabase,
+// jadi liveKpCustom tidak terisi -> KP custom tidak muncul setelah refresh).
+// Fetch ringan 1 tabel kecil + merge ke CHART_OF_ACCOUNTS.
+async function loadKpCustom(){
+  if (!IS_LIVE || !sb) return;
+  try {
+    const { data, error } = await sb.from("kode_perkiraan").select("*").order("kode", { ascending: true });
+    if (error) return;
+    liveKpCustom = data || [];
+    try{ sbCacheSet("kode_perkiraan", liveKpCustom); }catch(e){}
+    kpCustomMerge();
+  } catch(e){}
 }
 function kpDefaultsForKel(kel){
   var m={
