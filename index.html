@@ -1653,6 +1653,7 @@ function postLogin(){
     loadPengurus().catch(()=>{});
     loadLapKeu().catch(()=>{});
     loadKpCustom().catch(()=>{}); // V3.84: load KP custom supaya muncul di dropdown/tabel/Hapus
+    belanjaProdukMigrateLocal().catch(()=>{}); // V3.85: migrasi produk lama (localStorage) ke DB
   }
   nav("beranda");
 }
@@ -9297,8 +9298,12 @@ function belanjaQ(s){ return "'"+String(s)+"'"; }
 function belanjaMk(tag,cls,html){ var e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
 function belanjaNormProduk(p){ var o=Object.assign({foto:null,diskon:0,promo:false,terlaris:false,desc:"",emoji:"\u{1F4E6}",hpp:0,min_stok:5,supplier:"",satuan:"pcs"},p); if(!o.hpp||o.hpp<=0){o.hpp=Math.round((Number(o.harga)||0)*0.8);} return o; }
 function belanjaProduk(){
-  if (IS_LIVE && liveBelanjaProduk && liveBelanjaProduk.length){
-    return liveBelanjaProduk.map(function(p){ return {id:p.id,nama:p.nama,kategori:p.kategori,harga:Number(p.harga)||0,stok:Number(p.stok)||0,satuan:p.satuan,emoji:p.emoji||"\u{1F4E6}",foto:p.foto_url||null,diskon:Number(p.diskon)||0,promo:!!p.promo,terlaris:!!p.terlaris,desc:p.deskripsi||""}; });
+  if (IS_LIVE){
+    // V3.85: LIVE selalu pakai DB (liveBelanjaProduk), walau kosong. Sebelumnya kalau
+    // DB kosong → fallback localStorage/default → tambah/edit hanya ke localStorage,
+    // TIDAK sync ke DB/user lain. Sekarang admin lihat DB state asli + tambah produk
+    // langsung ke server. Tambah hpp ke map (sebelumnya hilang saat edit di LIVE).
+    return (liveBelanjaProduk||[]).map(function(p){ return {id:p.id,nama:p.nama,kategori:p.kategori,harga:Number(p.harga)||0,hpp:Number(p.hpp)||0,stok:Number(p.stok)||0,satuan:p.satuan,emoji:p.emoji||"\u{1F4E6}",foto:p.foto_url||null,diskon:Number(p.diskon)||0,promo:!!p.promo,terlaris:!!p.terlaris,desc:p.deskripsi||""}; });
   }
   /* V3.74: LIVE tapi tabel belanja_produk kosong → pakai localStorage (edit/hapus persist).
      V3.75: bedakan "belum di-init" (key absent → seed default sekali) vs "user hapus semua"
@@ -9796,6 +9801,45 @@ async function belanjaLiveWrite(table,row,id){
   }
   return {error:{message:"Gagal setelah retry (kolom hilang)"}};
 }
+// V3.85: migrasi produk lama (localStorage kp_belanja_produk) → DB saat login admin
+// kalau tabel belanja_produk masih kosong. Sebelumnya (V3.74-V3.84) produk yg
+// ditambah admin saat DB kosong hanya tersimpan di localStorage → tidak sync.
+// Migrasi ini memindahkan produk lama tsb ke server supaya tidak hilang.
+async function belanjaProdukMigrateLocal(){
+  if (!IS_LIVE || !sb) return;
+  if (!currentUser || ["admin","admin_toko","bendahara","manager"].indexOf(currentUser.role)<0) return;
+  var r=null;
+  try{ r=localStorage.getItem("kp_belanja_produk"); }catch(e){ return; }
+  if (!r) return;
+  var arr=null;
+  try{ arr=JSON.parse(r); }catch(e){ return; }
+  if (!Array.isArray(arr) || !arr.length) return;
+  // cek DB kosong?
+  try{
+    var ck=await sb.from("belanja_produk").select("id").limit(1);
+    if (ck && ck.error) return;
+    if (ck && ck.data && ck.data.length) return; // DB tidak kosong, skip migrasi
+  }catch(e){ return; }
+  var valid=arr.filter(function(p){ return p && p.nama && Number(p.harga)>0; });
+  if (!valid.length) return;
+  var migrated=0;
+  for (var i=0;i<valid.length;i++){
+    var p=valid[i];
+    var row={ id: String(p.id||("P"+Date.now().toString(36).toUpperCase().slice(-6)+i)),
+      nama:p.nama, kategori:p.kategori||"Lainnya", harga:Number(p.harga)||0,
+      hpp:Number(p.hpp)||0, stok:Number(p.stok)||0, satuan:p.satuan||"pcs",
+      emoji:p.emoji||"", deskripsi:p.desc||p.deskripsi||"",
+      diskon:Number(p.diskon)||0, promo:!!p.promo, terlaris:!!p.terlaris,
+      foto_url:p.foto||null, created_by: currentUser.id };
+    var res=await belanjaLiveWrite("belanja_produk",row,null);
+    if(!res||!res.error) migrated++;
+  }
+  if (migrated>0){
+    try{ localStorage.removeItem("kp_belanja_produk"); }catch(e){}
+    toast(migrated+" produk lama dipindahkan ke server","success",6000);
+    await syncFromSupabase(true);
+  }
+}
 async function belanjaProdukSaveForm(){
   var id=document.getElementById("belanjaProdukId").value;
   var nama=document.getElementById("belanjaProdukNama").value.trim();
@@ -9811,7 +9855,7 @@ async function belanjaProdukSaveForm(){
   var fotoBaru=window._belanjaFotoTmp||null;
   if(!nama){ toast("Nama produk wajib diisi","info"); return; }
   if(harga<=0){ toast("Harga harus > 0","info"); return; }
-  if (IS_LIVE && sb && liveBelanjaProduk && liveBelanjaProduk.length){
+  if (IS_LIVE && sb){
     var row={nama:nama,kategori:kategori,harga:harga,hpp:hpp,stok:stok,satuan:satuan,emoji:emoji,deskripsi:desc,diskon:diskon,promo:promo,terlaris:terlaris};
     if(id){
       var ex=liveBelanjaProduk.find(function(x){return String(x.id)===String(id);});
@@ -9820,7 +9864,7 @@ async function belanjaProdukSaveForm(){
       var {error}=await belanjaLiveWrite("belanja_produk",row,id);
       if(error){ toast("Gagal simpan: "+error.message,"error"); return; }
     }else{
-      var nid="P"+String(belanjaProduk().length+1).padStart(2,"0");
+      var nid="P"+Date.now().toString(36).toUpperCase().slice(-8);
       row.id=nid; row.created_by=currentUser.id;
       if(fotoBaru) row.foto_url=fotoBaru;
       var {error:e2}=await belanjaLiveWrite("belanja_produk",row,null);
@@ -9843,7 +9887,7 @@ async function belanjaProdukSaveForm(){
 }
 async function belanjaProdukDelete(id){
   if(!confirm("Hapus produk ini?")) return;
-  if (IS_LIVE && sb && liveBelanjaProduk && liveBelanjaProduk.length){
+  if (IS_LIVE && sb){
     var {error}=await sb.from("belanja_produk").delete().eq("id",id);
     if(error){ toast("Gagal hapus: "+error.message,"error"); return; }
     toast("Produk dihapus","success"); await syncFromSupabase(true); renderPage("belanja"); return;
