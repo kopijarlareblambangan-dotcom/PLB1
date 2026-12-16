@@ -1490,7 +1490,7 @@ function nav(page){
   // browser dibersihkan, Belanja langsung tampil data server, bukan localStorage lama.
   if (page === "belanja" && IS_LIVE && sb){
     renderPage(page);
-    loadBelanjaData().then(function(){ renderPage(page); }).catch(function(){});
+    belanjaRefresh(); // V3.88: fresh fetch + re-render (auto-fresh)
     window.scrollTo(0,0);
     return;
   }
@@ -9190,6 +9190,8 @@ async function syncFromSupabase(forceRefresh=false){
 window.addEventListener("DOMContentLoaded", () => {
   applyTheme();
   try{ if(localStorage.getItem("kp_side_collapsed")==="1") document.body.classList.add("side-collapsed"); }catch(e){}
+  // V3.88: auto-fresh Belanja — interval 45s + refresh saat tab kembali fokus
+  if(IS_LIVE){ _belanjaAutoTimer=setInterval(belanjaAutoTick, 45000); document.addEventListener("visibilitychange", function(){ if(!document.hidden) belanjaAutoTick(); }); }
   updateUserUI();
   nav("beranda");
   // Close modal on overlay click
@@ -9387,7 +9389,7 @@ function pageBelanja(){
   var tabs = "";
   if(adm){
     var tt=[["ringkasan","\u{1F4CA} Ringkasan"],["katalog","\u{1F3EA} Katalog"],["pesanan","\u{1F4E6} Pesanan"],["histori","\u{1F4DC} Histori"],["stok","\u{1F4E6} Stok"],["restock","\u2795 Restock"],["kasir","\u{1F4B5} Kasir"],["laporan","\u{1F4C8} Laporan"],["retur","\u21A9\uFE0F Retur"],["supplier","\u{1F3EA} Supplier"],["promosi","\u{1F3F7}\uFE0F Promosi"],["produk","\u2699 Kelola Produk"]];
-    tabs = '<div class="belanja-tabs">'+tt.map(function(t){ return '<button class="belanja-tab '+(_belanjaState.tab===t[0]?"active":"")+'" onclick="_belanjaState.tab='+belanjaQ(t[0])+';renderPage('+belanjaQ("belanja")+')">'+t[1]+'</button>'; }).join("")+'</div>';
+    tabs = '<div class="belanja-tabs">'+tt.map(function(t){ return '<button class="belanja-tab '+(_belanjaState.tab===t[0]?"active":"")+'" onclick="belanjaTab('+belanjaQ(t[0])+')">'+t[1]+'</button>'; }).join("")+'</div>';
   }
   return '<section class="page active" id="p-belanja"><div class="container">'
     + belanjaHeroHTML() + tabs + body + (showRiwayat?belanjaRiwayatHTML():"")
@@ -9869,6 +9871,7 @@ async function belanjaProdukMigrateLocal(){
 // Juga bersihkan localStorage lama (kp_belanja_*) supaya LIVE murni pakai DB.
 async function loadBelanjaData(){
   if (!IS_LIVE || !sb) return;
+  _belanjaLastFetch = Date.now(); // V3.88: track utk debounce auto-refresh
   try {
     var rp = await sb.from("belanja_produk").select("*").order("id", { ascending: true });
     if (rp && !rp.error && rp.data) { liveBelanjaProduk = rp.data; try{ sbCacheSet("belanja_produk", rp.data); }catch(e){} }
@@ -9878,6 +9881,19 @@ async function loadBelanjaData(){
     try{ localStorage.removeItem("kp_belanja_orders"); }catch(e){}
   } catch(e){}
 }
+// V3.88: auto-fresh Belanja — refresh periodik (45s), saat tab kembali fokus, + saat switch sub-tab.
+var _belanjaLastFetch=0, _belanjaAutoTimer=null;
+function belanjaIsActive(){ var a=document.querySelector('nav.main a.active'); return !!a && a.getAttribute('data-page')==='belanja'; }
+function belanjaCanRefresh(){ // jangan refresh kalau modal terbuka / user lagi ngetik (ganggu)
+  if(document.querySelector('.modal.show, .modal-overlay.show')) return false;
+  var ae=document.activeElement;
+  if(ae && (ae.tagName==='INPUT'||ae.tagName==='TEXTAREA'||ae.tagName==='SELECT')) return false;
+  return true;
+}
+function belanjaRefresh(){ if(!IS_LIVE||!sb) return; loadBelanjaData().then(function(){ if(belanjaIsActive()&&belanjaCanRefresh()) renderPage('belanja'); }).catch(function(){}); }
+function belanjaMaybeRefresh(){ if(!IS_LIVE||!sb) return; if(Date.now()-_belanjaLastFetch<15000) return; belanjaRefresh(); }
+function belanjaTab(name){ _belanjaState.tab=name; renderPage('belanja'); belanjaMaybeRefresh(); }
+function belanjaAutoTick(){ if(belanjaIsActive()&&belanjaCanRefresh()) belanjaMaybeRefresh(); }
 async function belanjaProdukSaveForm(){
   var id=document.getElementById("belanjaProdukId").value;
   var nama=document.getElementById("belanjaProdukNama").value.trim();
