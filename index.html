@@ -1474,6 +1474,15 @@ function nav(page){
     window.scrollTo(0,0);
     return;
   }
+  // V3.86: menu Belanja selalu fresh dari server (bypass cache 5 menit). Render data
+  // existing dulu, lalu re-render setelah fresh fetch tiba — supaya di komputer baru /
+  // browser dibersihkan, Belanja langsung tampil data server, bukan localStorage lama.
+  if (page === "belanja" && IS_LIVE && sb){
+    renderPage(page);
+    loadBelanjaData().then(function(){ renderPage(page); }).catch(function(){});
+    window.scrollTo(0,0);
+    return;
+  }
   renderPage(page);
   window.scrollTo(0,0);
 }
@@ -1653,7 +1662,7 @@ function postLogin(){
     loadPengurus().catch(()=>{});
     loadLapKeu().catch(()=>{});
     loadKpCustom().catch(()=>{}); // V3.84: load KP custom supaya muncul di dropdown/tabel/Hapus
-    belanjaProdukMigrateLocal().catch(()=>{}); // V3.85: migrasi produk lama (localStorage) ke DB
+    belanjaProdukMigrateLocal().catch(()=>{}).then(function(){ return loadBelanjaData(); }).catch(()=>{}); // V3.85 migrasi → V3.86 load fresh dari server
   }
   nav("beranda");
 }
@@ -9839,6 +9848,22 @@ async function belanjaProdukMigrateLocal(){
     toast(migrated+" produk lama dipindahkan ke server","success",6000);
     await syncFromSupabase(true);
   }
+}
+// V3.86: load produk + orders belanja FRESH dari server (bypass sbCache 5 menit).
+// postLogin tidak panggil syncFromSupabase → liveBelanjaProduk/Orders tidak terisi
+// saat login → di komputer baru / browser dibersihkan, menu Belanja kosong sampai
+// ada aksi trigger sync. Fix: fetch fresh saat login + saat buka menu Belanja.
+// Juga bersihkan localStorage lama (kp_belanja_*) supaya LIVE murni pakai DB.
+async function loadBelanjaData(){
+  if (!IS_LIVE || !sb) return;
+  try {
+    var rp = await sb.from("belanja_produk").select("*").order("id", { ascending: true });
+    if (rp && !rp.error && rp.data) { liveBelanjaProduk = rp.data; try{ sbCacheSet("belanja_produk", rp.data); }catch(e){} }
+    var ro = await sb.from("belanja_orders").select("*").order("id", { ascending: true });
+    if (ro && !ro.error && ro.data) { liveBelanjaOrders = ro.data; try{ sbCacheSet("belanja_orders", ro.data); }catch(e){} }
+    try{ localStorage.removeItem("kp_belanja_produk"); }catch(e){}
+    try{ localStorage.removeItem("kp_belanja_orders"); }catch(e){}
+  } catch(e){}
 }
 async function belanjaProdukSaveForm(){
   var id=document.getElementById("belanjaProdukId").value;
