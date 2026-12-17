@@ -3749,7 +3749,7 @@ function renderRiwayatBukuBesar(){
   const anom=setEvalBBAnomContext(rows);
   return filter+'<div class="table-wrap bb-wrap"><table class="bb-riwayat" style="font-size:11px;table-layout:auto;width:100%;border-collapse:collapse"><colgroup>'+(isAdmin?'<col style="width:24px">':'')+'<col style="width:60px"><col style="width:72px"><col style="width:200px"><col style="width:110px"><col style="width:90px"><col style="width:90px"><col style="width:28px"><col style="width:26px"></colgroup><thead><tr>'+(isAdmin?'<th style="text-align:center"><input type="checkbox" title="Pilih semua" onclick="bbToggleAll(this)"></th>':'')+'<th style="text-align:center">Tgl</th><th style="text-align:center">Bukti</th><th style="text-align:center">Uraian</th><th style="text-align:center">Akun</th><th style="text-align:center">Debet</th><th style="text-align:center">Kredit</th><th style="text-align:center" title="Evaluasi anomali AI">Ev.</th><th style="text-align:center"></th></tr></thead><tbody>'+
     rows.map((b,i)=>'<tr>'+(isAdmin?'<td style="text-align:center"><input type="checkbox" name="bbRow" value="'+b.id+'"></td>':'')+'<td style="white-space:nowrap;overflow:hidden">'+fmtTgl(b.tanggal)+'</td><td style="white-space:nowrap;overflow:hidden" title="NB: '+escapeHtml(b.no_bukti||'')+' \u00b7 KB: '+escapeHtml(kbNama(b.kb))+'">'+escapeHtml(b.no_bukti||'')+'<br><span style="color:var(--muted);font-size:10px">'+escapeHtml(b.kb||'-')+'</span></td><td style="white-space:normal;word-break:break-word;max-width:240px">'+escapeHtml(b.uraian||'')+'</td><td style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:160px" title="'+escapeHtml(b.akun||b.kp||'')+'">'+escapeHtml(b.akun||b.kp||'')+'</td><td class="num" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="'+fmtIDR(Number(b.debet)||0)+'">'+fmtIDR(Number(b.debet)||0)+'</td><td class="num" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="'+fmtIDR(Number(b.kredit)||0)+'">'+fmtIDR(Number(b.kredit)||0)+'</td><td style="text-align:center">'+badgeAnomaliBB(anom[i])+'</td><td>'+(b.id?'<button class="btn btn-del btn-sm" title="Hapus" onclick="hapusBukuBesar('+b.id+')"></button>':'')+'</td></tr>').join('')+
-    '</tbody></table></div><div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn btn-primary btn-sm" onclick="evaluasiGeminiAnomaliBB(\'bbRiwayatAiOut\', this)">Analisis Anomali AI</button><span style="font-size:11px;color:var(--muted)">Evaluasi otomatis tiap baris</span></div><div id="bbRiwayatAiOut" style="margin-top:10px;display:none"></div>'+(isAdmin?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center"><button class="btn btn-del btn-sm" onclick="hapusBBTerpilih()">Hapus Terpilih</button><button class="btn btn-danger btn-sm" onclick="hapusSemuaBB()">Hapus SEMUA Transaksi Buku Besar</button><span style="font-size:12px;color:var(--muted)">Admin: hapus langsung permanen (bypass antrian persetujuan).</span></div>':'');
+    '</tbody></table></div><div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn btn-primary btn-sm" onclick="evaluasiGeminiAnomaliBB(\'bbRiwayatAiOut\', this)">Analisis Anomali AI</button><span style="font-size:11px;color:var(--muted)">Evaluasi otomatis tiap baris</span></div><div id="bbRiwayatAiOut" style="margin-top:10px;display:none"></div>'+(isAdmin?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center"><button class="btn btn-primary btn-sm" onclick="showAuditBB()">Audit & Sinkronisasi BB</button><button class="btn btn-del btn-sm" onclick="hapusBBTerpilih()">Hapus Terpilih</button><button class="btn btn-danger btn-sm" onclick="hapusSemuaBB()">Hapus SEMUA Transaksi Buku Besar</button><span style="font-size:12px;color:var(--muted)">Admin: hapus langsung permanen (bypass antrian persetujuan).</span></div>':'');
 }
 
 function renderRiwayatPinjaman(){
@@ -4608,6 +4608,106 @@ async function _bbDeletePinjamanJournal(rec){
 }
 /* Hapus jurnal milik satu pelunasan. Bila no_bukti dipakai bersama pelunasan lain (bulan sama),
    hanya satu set baris (Dr Kas / Cr Piutang / Cr Jasa) yang dihapus, bukan semuanya. */
+/* ===== V3.96: Audit interkoneksi BB + backfill pelunasan aman ===== */
+/* Normalisasi pelunasan: derive bulan/tahun dari tanggal (record live kadang tdk punya bulan/tahun). */
+function _pelNormBT(p){
+  const m=String(p&&p.tanggal||"").match(/^(\d{4})-(\d{2})/);
+  if(m) return Object.assign({}, p, {tahun:Number(m[1]), bulan:Number(m[2])});
+  return p;
+}
+/* Audit read-only: status keterkaitan tiap modul ↔ Buku Besar. Tidak modifikasi data. */
+function auditBBInterkoneksi(){
+  const allBB=(IS_LIVE && liveBukuBesar && liveBukuBesar.length) ? liveBukuBesar : loadArr("demo_buku_besar");
+  const matchImport=(tgl, amounts)=>{
+    const t=String(tgl||"").slice(0,10);
+    return allBB.some(b=> String(b.tanggal||"").slice(0,10)===t && amounts.some(a=> a>0 && (Math.round(Number(b.debet)||0)===a || Math.round(Number(b.kredit)||0)===a)));
+  };
+  const report={totalBB:allBB.length};
+  // Pinjaman: tdk punya pengajuan_id → tdk bisa cek link DV-. Cek match by tahun+nilai (rough, audit-only).
+  const pinj=pinjamanRowsRaw();
+  let pMatch=0, pMiss=0;
+  pinj.forEach(p=>{
+    const pokok=Math.round(Number(p.nilai)||0);
+    const y=String(p.tahun||"");
+    if(pokok>0 && allBB.some(b=> String(b.tanggal||"").slice(0,4)===y && (Math.round(Number(b.debet)||0)===pokok || Math.round(Number(b.kredit)||0)===pokok))) pMatch++; else pMiss++;
+  });
+  report.pinjaman={total:pinj.length, linked:0, matchedInImport:pMatch, missing:pMiss, note:"record tdk punya pengajuan_id/nama → tdk bisa di-link DV- otomatis; transaksi historis sudah ada di BB import"};
+  // Pelunasan: cek PL- link (via _journalRowsPelunasan no_bukti) + match import by tgl+jumlah.
+  const pel=pelunasanRowsRaw();
+  const pengMap={}; pengajuanRowsRaw().forEach(p=>pengMap[String(p.id)]=p);
+  let pl=0, pm=0, pmiss=0, pnp=0;
+  pel.forEach(p=>{
+    const peng=pengMap[String(p.pengajuan_id)];
+    if(!peng){ pnp++; return; }
+    const rows=_journalRowsPelunasan(_pelNormBT(p), peng);
+    const nb=rows.length?rows[0].no_bukti:"";
+    if(nb && allBB.some(b=>b.no_bukti===nb)){ pl++; return; }
+    if(matchImport(p.tanggal, [Math.round(Number(p.jumlah)||0)])){ pm++; return; }
+    pmiss++;
+  });
+  report.pelunasan={total:pel.length, linked:pl, matchedInImport:pm, missing:pmiss, noPengajuan:pnp};
+  // Tabungan setoran: cek jurnal_id link.
+  const ts=(typeof liveTabunganSetoran!=="undefined")?liveTabunganSetoran:[];
+  let tl=0, tm=0;
+  ts.forEach(t=>{ if(t.jurnal_id && allBB.some(b=>b.no_bukti===t.jurnal_id)) tl++; else tm++; });
+  report.tabunganSetoran={total:ts.length, linked:tl, missing:tm};
+  // Simpanan wajib
+  report.simpananWajib={total:simpananWajibBulananRows().length};
+  // Belanja orders: cek jurnal_id / ref_order link.
+  const bo=(typeof belanjaOrders==="function")?belanjaOrders():[];
+  let bl=0, bm=0;
+  bo.forEach(o=>{ if(o.jurnal_id && allBB.some(b=>b.no_bukti===o.jurnal_id||b.ref_order===o.id)) bl++; else if(o.status==="selesai") bm++; });
+  report.belanja={total:bo.length, linked:bl, missing:bm};
+  return report;
+}
+/* Preview backfill pelunasan: hitung yg perlu di-generate (idempoten + dedup). Tidak modifikasi. */
+function backfillPelunasanJurnalPreview(){
+  const allBB=(IS_LIVE && liveBukuBesar && liveBukuBesar.length) ? liveBukuBesar : loadArr("demo_buku_besar");
+  const pengMap={}; pengajuanRowsRaw().forEach(p=>pengMap[String(p.id)]=p);
+  const toGen=[]; let sk_l=0, sk_i=0, sk_np=0;
+  pelunasanRowsRaw().forEach(p=>{
+    const peng=pengMap[String(p.pengajuan_id)];
+    if(!peng){ sk_np++; return; }
+    const rows=_journalRowsPelunasan(_pelNormBT(p), peng);
+    if(!rows.length) return;
+    const nb=rows[0].no_bukti;
+    if(allBB.some(b=>b.no_bukti===nb)){ sk_l++; return; }
+    const jml=Math.round(Number(p.jumlah)||0);
+    if(jml>0 && allBB.some(b=> String(b.tanggal||"").slice(0,10)===String(p.tanggal||"").slice(0,10) && (Math.round(Number(b.debet)||0)===jml || Math.round(Number(b.kredit)||0)===jml))){ sk_i++; return; }
+    toGen.push({pel:p, nb:nb, rowsArr:rows});
+  });
+  return {need:toGen.length, rowsCount:toGen.reduce((s,x)=>s+x.rowsArr.length,0), skipped_linked:sk_l, skipped_import:sk_i, skipped_noPeng:sk_np, items:toGen.map(x=>({id:x.pel.id, nb:x.nb, tgl:x.pel.tanggal, jumlah:x.pel.jumlah, rows:x.rowsArr.length, rowsArr:x.rowsArr}))};
+}
+/* Eksekusi backfill pelunasan: preview → confirm → insert. Admin only. */
+async function applyBackfillPelunasanJurnal(){
+  if(!currentUser || currentUser.role!=="admin"){ toast("Hanya admin.","error"); return; }
+  const prev=backfillPelunasanJurnalPreview();
+  if(!prev.need){
+    toast("Pelunasan: tidak ada perlu di-backfill. Linked: "+prev.skipped_linked+" · sudah di BB import: "+prev.skipped_import+" · tanpa pengajuan: "+prev.skipped_noPeng+".", "info", 9000);
+    return;
+  }
+  const detail=prev.items.map(x=>"#"+x.id+" ("+fmtIDR(Number(x.jumlah)||0)+", "+fmtTgl(x.tgl)+") → "+x.rows+" baris "+x.nb).join("\n");
+  if(!confirm("Backfill jurnal Buku Besar untuk "+prev.need+" pelunasan ("+prev.rowsCount+" baris PL-)?"+"\n\n"+detail+"\n\nSkip: "+prev.skipped_linked+" sudah linked, "+prev.skipped_import+" sudah di BB import, "+prev.skipped_noPeng+" tanpa pengajuan.\n\nLanjut?")) return;
+  const allRows=[]; prev.items.forEach(x=>x.rowsArr.forEach(r=>allRows.push(r)));
+  const ok=await _bbInsertRows(allRows);
+  if(ok){
+    toast(prev.need+" pelunasan ter-backfill ("+prev.rowsCount+" baris PL-).","success");
+    if(IS_LIVE && sb) await syncFromSupabase(true);
+    const w=document.getElementById('riwayatBBWrap'); if(w) w.innerHTML=renderRiwayatBukuBesar();
+    const m=document.querySelector('[data-auditbb]'); if(m) m.remove();
+  }
+}
+/* Modal audit interkoneksi BB. */
+function showAuditBB(){
+  if(!currentUser || currentUser.role!=="admin"){ toast("Hanya admin.","error"); return; }
+  const r=auditBBInterkoneksi();
+  const cell=d=>{ if(!d) return "-"; const p=[]; if(d.total!==undefined) p.push("Total: "+d.total); if(d.linked!==undefined) p.push("Linked: "+d.linked); if(d.matchedInImport!==undefined) p.push("Di BB import: "+d.matchedInImport); if(d.missing!==undefined) p.push("Belum di BB: "+d.missing); if(d.noPengajuan!==undefined) p.push("Tanpa pengajuan: "+d.noPengajuan); return p.join(" · "); };
+  const rowHTML=(label,d)=>'<tr><td style="padding:7px 8px;border-bottom:1px solid var(--border);font-weight:600">'+label+'</td><td style="padding:7px 8px;border-bottom:1px solid var(--border);font-size:12px">'+cell(d)+'</td></tr>';
+  const plMiss=r.pelunasan?r.pelunasan.missing:0;
+  const html='<div style="position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px" data-auditbb onclick="if(event.target===this)this.remove()"><div style="background:var(--card,#fff);border-radius:10px;max-width:580px;width:100%;max-height:90vh;overflow:auto;box-shadow:0 8px 32px rgba(0,0,0,0.2)"><div style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--border)"><h3 style="margin:0;font-size:16px">Audit Interkoneksi Buku Besar</h3><button class="btn btn-ghost btn-sm" onclick="this.closest(\'[data-auditbb]\').remove()" style="font-size:18px;line-height:1">×</button></div><div style="padding:16px"><p style="font-size:13px;color:var(--muted);margin:0 0 12px">Total baris BB: <b>'+r.totalBB+'</b> · cek keterkaitan transaksi modul ↔ Buku Besar (detail dari semua pembukuan).</p><table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left;padding:6px 8px;border-bottom:2px solid var(--border);font-size:12px">Modul</th><th style="text-align:left;padding:6px 8px;border-bottom:2px solid var(--border);font-size:12px">Status</th></tr></thead><tbody>'+rowHTML("Pinjaman",r.pinjaman)+rowHTML("Pelunasan",r.pelunasan)+rowHTML("Tabungan Setoran",r.tabunganSetoran)+rowHTML("Simpanan Wajib",r.simpananWajib)+rowHTML("Belanja Orders",r.belanja)+'</tbody></table>'+(plMiss>0?'<div style="margin-top:14px;padding:12px;background:var(--bg,#f5f5f5);border-radius:8px"><button class="btn btn-primary btn-sm" onclick="applyBackfillPelunasanJurnal()">Sinkronkan Pelunasan ke BB ('+plMiss+' perlu)</button><p style="font-size:11px;color:var(--muted);margin:8px 0 0">Akan preview detail sebelum eksekusi. Skip yg sudah linked atau sudah di BB import (hindari duplikasi).</p></div>':'<p style="margin-top:14px;font-size:12px;color:var(--muted)">Pelunasan: semua sudah terkoneksi (linked atau di BB import).</p>')+'<p style="margin-top:12px;font-size:11px;color:var(--muted);line-height:1.5">Catatan: Pinjaman record tdk punya pengajuan_id → tdk bisa di-link DV- otomatis; transaksi pinjaman historis sudah ada di BB import (no_bukti D001/K001). Delete propagasi V3.95 berlaku untuk transaksi dgn baris BB prefix (DV/PL/SW/TG/BLJ).</p></div></div></div>';
+  const old=document.querySelector('[data-auditbb]'); if(old) old.remove();
+  const div=document.createElement('div'); div.innerHTML=html; document.body.appendChild(div.firstChild);
+}
 async function _bbDeletePelunasanJournal(rec){
   const nb=_pelunasanNoBukti(rec);
   const siblings=pelunasanRowsRaw().filter(x=>String(x.id)!==String(rec.id) && _pelunasanNoBukti(x)===nb);
