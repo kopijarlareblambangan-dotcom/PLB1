@@ -3250,6 +3250,8 @@ async function _executeHapus(e){
       const { error } = await sb.from(e.target_table).delete().eq("id", e.target_id);
       if (error) throw error;
     }
+    if (e.target_table === "pengajuan_pinjaman" && rec && rec.status === "disetujui") await _bbDeleteByNoBuktiExact("DV-" + rec.id);
+    if (e.target_table === "pinjaman" && rec) await _bbDeletePinjamanJournal(rec);
     if (e.target_table === "pelunasan_pinjaman" && rec) await _bbDeletePelunasanJournal(rec);
     if (e.target_table === "simpanan_wajib_bulanan" && rec){
       const want = _journalRowsSimpananWajib(rec); const nb = want.length ? want[0].no_bukti : "";
@@ -3266,6 +3268,8 @@ async function _executeHapus(e){
       const key = keyMap[e.target_table];
       if (key){ let arr = loadArr(key); arr = arr.filter(x=>String(x.id)!==String(e.target_id)); localStorage.setItem(key, JSON.stringify(arr)); }
     }
+    if (e.target_table === "pengajuan_pinjaman" && rec && rec.status === "disetujui") await _bbDeleteByNoBuktiExact("DV-" + rec.id);
+    if (e.target_table === "pinjaman" && rec) await _bbDeletePinjamanJournal(rec);
     if (e.target_table === "pelunasan_pinjaman" && rec) await _bbDeletePelunasanJournal(rec);
     if (e.target_table === "simpanan_wajib_bulanan" && rec){
       const want = _journalRowsSimpananWajib(rec); const nb = want.length ? want[0].no_bukti : "";
@@ -4563,6 +4567,43 @@ async function _bbDeleteByNoBuktiExact(nb){
     let arr=loadArr("demo_buku_besar");
     arr=arr.filter(b=>String(b.no_bukti||"")!==nb);
     localStorage.setItem("demo_buku_besar", JSON.stringify(arr));
+  }
+}
+/* V3.95: hapus jurnal pencairan pinjaman (DV-<pengajuan_id>) saat pinjaman dihapus.
+   Pinjaman record tidak menyimpan pengajuan_id, jadi cocokkan via: no_bukti LIKE 'DV-' + uraian(nama) + tahun + (debet/kredit=pokok).
+   Kumpulkan no_bukti yang match, lalu hapus SEMUA baris BB dgn no_bukti tsb (Dr Piutang + Cr Kas). */
+async function _bbDeletePinjamanJournal(rec){
+  if(!rec) return;
+  const nama=String(rec.nama||"").trim();
+  const tahun=String(rec.tahun||"");
+  const pokok=Math.round(Number(rec.nilai)||0);
+  if(!nama && !tahun && pokok<=0) return;
+  if (IS_LIVE && sb){
+    let q=sb.from("buku_besar").select("no_bukti").like("no_bukti","DV-%");
+    if(pokok>0) q=q.or("debet.eq."+pokok+",kredit.eq."+pokok);
+    if(nama) q=q.ilike("uraian","%"+nama+"%");
+    if(tahun){ q=q.gte("tanggal",tahun+"-01-01").lte("tanggal",tahun+"-12-31"); }
+    const { data, error }=await q;
+    if (error){ toast("Gagal cari jurnal pencairan pinjaman: "+error.message,"error"); return; }
+    const nbs=[...new Set((data||[]).map(r=>r.no_bukti).filter(Boolean))];
+    for (let i=0;i<nbs.length;i+=100){
+      const { error:e2 }=await sb.from("buku_besar").delete().in("no_bukti", nbs.slice(i,i+100));
+      if (e2) toast("Gagal hapus jurnal pencairan: "+e2.message,"error");
+    }
+  } else {
+    let arr=loadArr("demo_buku_besar");
+    const nbs=new Set();
+    arr.forEach(b=>{
+      if(!String(b.no_bukti||"").startsWith("DV-")) return;
+      if(nama && String(b.uraian||"").toLowerCase().indexOf(nama.toLowerCase())<0) return;
+      if(tahun && String(b.tanggal||"").slice(0,4)!==tahun) return;
+      if(pokok>0 && Math.round(Number(b.debet)||0)!==pokok && Math.round(Number(b.kredit)||0)!==pokok) return;
+      nbs.add(b.no_bukti);
+    });
+    if(nbs.size){
+      arr=arr.filter(b=>!nbs.has(b.no_bukti));
+      localStorage.setItem("demo_buku_besar", JSON.stringify(arr));
+    }
   }
 }
 /* Hapus jurnal milik satu pelunasan. Bila no_bukti dipakai bersama pelunasan lain (bulan sama),
@@ -9608,13 +9649,33 @@ async function belanjaOrderDelete(oid){
   belanjaOrdersSave(ords);
   toast("Transaksi dihapus","success"); renderPage("belanja");
 }
+/* V3.95: hapus jurnal Buku Besar milik order belanja yg dihapus (no_bukti BLJ-<id> + ref_order=<id>).
+   Dipanggil belanjaHapusSemuaOrder sebelum delete order, agar detail BB tidak orphan. */
+async function _belanjaDeleteOrderJurnal(orders){
+  if(!orders || !orders.length) return;
+  var ids=orders.map(function(o){return o.id;});
+  var nbs=orders.map(function(o){return "BLJ-"+String(o.id).replace(/^BLJ-/i,"");});
+  if (IS_LIVE && sb){
+    try{
+      for (var i=0;i<ids.length;i+=100){ await sb.from("buku_besar").delete().in("ref_order", ids.slice(i,i+100)); }
+      for (var j=0;j<nbs.length;j+=100){ await sb.from("buku_besar").delete().in("no_bukti", nbs.slice(j,j+100)); }
+    }catch(e){ console.warn("belanja BB delete:", e&&e.message); }
+  } else {
+    var arr=loadArr("demo_buku_besar");
+    var refset=new Set(ids), nbset=new Set(nbs);
+    arr=arr.filter(function(b){ return !refset.has(b.ref_order) && !nbset.has(b.no_bukti); });
+    localStorage.setItem("demo_buku_besar", JSON.stringify(arr));
+  }
+}
 async function belanjaHapusSemuaOrder(statuses){
   var list=belanjaOrders();
   var toDel = (statuses==="all") ? list : list.filter(function(o){return (statuses||[]).indexOf(o.status)>=0;});
   var cnt=toDel.length;
   if(!cnt){ toast("Tidak ada transaksi untuk dihapus","info"); return; }
   var label = (statuses==="all") ? "SEMUA" : (statuses||[]).join("+");
-  if(!confirm("Hapus "+cnt+" transaksi ("+label+")? Permanen, tidak bisa dibatalkan.")) return;
+  if(!confirm("Hapus "+cnt+" transaksi ("+label+")?\nJurnal Buku Besar terkait (BLJ-) akan dihapus juga.\nPermanen, tidak bisa dibatalkan.")) return;
+  /* V3.95: interkoneksi BB — hapus jurnal Buku Besar (BLJ-<id> / ref_order) milik order yg dihapus */
+  await _belanjaDeleteOrderJurnal(toDel);
   if(IS_LIVE && sb){
     try{
       var q=sb.from("belanja_orders").delete();
