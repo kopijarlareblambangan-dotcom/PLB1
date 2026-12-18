@@ -2,10 +2,18 @@
 <html lang="id">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Koperasi PIJAR LARE BLAMBANGAN — Portal Koperasi Digital</title>
 <meta name="description" content="Portal digital Koperasi PIJAR LARE BLAMBANGAN (eks. KOPERLIN) Banyuwangi. Laporan keuangan, data anggota, pinjaman, dan kegiatan koperasi.">
 <meta name="theme-color" content="#172554">
+<!-- PWA -->
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="KPIJAR">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Hanken+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -768,6 +776,40 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:v
 .topbar .mode-btn:hover{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.4)}
 #loginModal .modal{border-radius:22px}
 #loginModal .modal-header{border-bottom:1px solid var(--border)}
+
+/* ===== PWA install banner ===== */
+#pwaInstallBanner{position:fixed;bottom:16px;left:16px;right:16px;max-width:480px;margin:0 auto;background:linear-gradient(135deg,var(--primary) 0%,var(--primary-dark) 100%);color:#fff;border-radius:14px;padding:12px 14px;box-shadow:var(--shadow-3);display:none;align-items:center;gap:12px;z-index:9000;animation:pwaPop .25s var(--ease)}
+@keyframes pwaPop{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
+#pwaInstallBanner.show{display:flex}
+#pwaInstallBanner .pwa-ic{width:42px;height:42px;border-radius:10px;object-fit:cover;background:#fff;flex-shrink:0;border:1px solid rgba(255,255,255,.4)}
+#pwaInstallBanner .pwa-txt{flex:1;min-width:0}
+#pwaInstallBanner .pwa-txt b{font-size:14px;display:block}
+#pwaInstallBanner .pwa-txt span{font-size:11.5px;opacity:.85;display:block;margin-top:1px}
+#pwaInstallBanner .pwa-actions{display:flex;gap:6px;flex-shrink:0}
+#pwaInstallBanner .pwa-actions button{border:none;border-radius:8px;padding:7px 12px;font:600 12.5px var(--f-body);cursor:pointer;transition:background .15s,transform .1s}
+#pwaInstallBanner .pwa-actions button:active{transform:scale(.96)}
+#pwaInstallBanner .pwa-yes{background:var(--accent);color:var(--primary-dark)}
+#pwaInstallBanner .pwa-yes:hover{background:var(--accent-dark)}
+#pwaInstallBanner .pwa-no{background:rgba(255,255,255,.15);color:#fff}
+#pwaInstallBanner .pwa-no:hover{background:rgba(255,255,255,.28)}
+
+/* ===== Blast chat ===== */
+.ca-blast-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 14px;background:linear-gradient(135deg,color-mix(in srgb,var(--primary) 10%,var(--card)) 0%,var(--card) 100%);border:1px solid var(--border);border-radius:12px;margin-bottom:14px}
+.ca-blast-bar .blast-icon{font-size:18px;line-height:1}
+.ca-blast-bar .blast-title{font-weight:700;font-size:14px;color:var(--primary-dark)}
+.ca-blast-bar .blast-sub{font-size:12px;color:var(--muted);margin-top:1px}
+#blastModal .modal{max-width:560px}
+#blastModal textarea{width:100%;min-height:120px;resize:vertical;padding:10px 12px;border:1px solid var(--border);border-radius:10px;font:inherit;font-size:14px;line-height:1.5}
+#blastModal textarea:focus{outline:2px solid color-mix(in srgb,var(--primary-light) 55%,transparent);border-color:var(--primary-light)}
+#blastProgress{margin-top:10px;font-size:12.5px;color:var(--muted);min-height:18px}
+#blastProgress .ok{color:var(--success);font-weight:600}
+#blastProgress .err{color:var(--danger);font-weight:600}
+.blast-audience-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:6px 0 4px}
+.blast-audience-grid label{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;background:var(--light);transition:border-color .15s,background .15s}
+.blast-audience-grid label:hover{border-color:var(--primary-light)}
+.blast-audience-grid input{accent-color:var(--primary)}
+.blast-audience-grid label:has(input:checked){border-color:var(--primary);background:color-mix(in srgb,var(--primary) 8%,var(--card))}
+
 </style>
 </head>
 <body>
@@ -901,7 +943,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:v
       </div>
       <div class="form-group">
         <label>Email atau No. HP</label>
-        <input type="text" id="loginEmail" placeholder="email@koperasi.id atau 0812xxxxxxx" value="">
+        <input type="text" id="loginEmail" placeholder="email@gmail.com atau 0812xxxxxxx (No. HP terdaftar)" value="">
       </div>
       <div class="form-group">
         <label>Kata Sandi</label>
@@ -1418,6 +1460,7 @@ const CHART_OF_ACCOUNTS = {
 };
 const BULAN_ID = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
 let liveBukuBesar = [];
+let bbNeedsRefresh = false; // V3.96: flag force full-fetch BB setelah insert (ganti temp id → real id)
 let liveAnggota = [];
 let livePengurus = [];
 let liveLapKeu = [];
@@ -4537,6 +4580,7 @@ async function _bbInsertRows(rows){
     // (sebelumnya liveBukuBesar tdk diupdate -> baris baru tak terlihat sampai reload)
     const _now=new Date().toISOString();
     payload.forEach((r,i)=>liveBukuBesar.push({...r, id:Date.now()+i, created_at:_now}));
+    bbNeedsRefresh = true; // V3.96: sync berikutnya full-fetch BB utk dapat real id (ganti temp id)
   } else {
     const arr=loadArr("demo_buku_besar");
     const now=new Date().toISOString();
@@ -6950,7 +6994,9 @@ function setupMemberChatSub(){
     .on("postgres_changes",{event:"INSERT",schema:"public",table:"chat_messages",filter:"thread_id=eq."+email},payload=>{
       const m=payload.new; if (!m || m.sender!=="admin") return;
       if (shownMemberMsgIds.has(m.id)) return; shownMemberMsgIds.add(m.id);
-      chatPush("bot","<b>Admin:</b> "+escapeHtml(m.body));
+      // V3.61: tampilkan nama admin sebenarnya, bukan label generic
+      const adminName = (m.nama && String(m.nama).trim()) ? m.nama : "Admin";
+      chatPush("bot","<b>Admin &middot; "+escapeHtml(adminName)+":</b> "+escapeHtml(m.body));
       const p=document.getElementById("chatPanel");
       if (p && !p.classList.contains("open")){
         const f=$("chatFab"); if(f) f.classList.add("pulse");
@@ -6963,13 +7009,15 @@ function setupMemberChatSub(){
 async function showRecentAdminReplies(){
   if (!IS_LIVE||!sb||!currentUser) return;
   try {
-    const { data } = await sb.from("chat_messages").select("id,body,created_at,sender").eq("thread_id",currentUser.email).gte("created_at",oneYearAgoISO()).order("created_at",{ascending:true}).limit(30);
+    const { data } = await sb.from("chat_messages").select("id,body,created_at,sender,nama").eq("thread_id",currentUser.email).gte("created_at",oneYearAgoISO()).order("created_at",{ascending:true}).limit(30);
     if (!data) return;
     const adminMsgs = data.filter(m=>m.sender==="admin").slice(-5);
     adminMsgs.forEach(m=>{
       if (shownMemberMsgIds.has(m.id)) return;
       shownMemberMsgIds.add(m.id);
-      chatPush("bot","<b>Admin:</b> "+escapeHtml(m.body));
+      // V3.61: tampilkan nama admin sebenarnya
+      const adminName = (m.nama && String(m.nama).trim()) ? m.nama : "Admin";
+      chatPush("bot","<b>Admin &middot; "+escapeHtml(adminName)+":</b> "+escapeHtml(m.body));
     });
   } catch(e){}
 }
@@ -7018,7 +7066,15 @@ async function cleanupOldChat(){
 function pageChatAnggota(){
   if (!canManageChat()) return pageGate("Chat Anggota","Halaman ini khusus untuk <b>Admin &amp; Bendahara</b>.");
   return `<section class="page active">
-    <h2><span class="chat-ic"></span> Chat Anggota <span style="font-size:11px;color:var(--muted);font-weight:400;border:1px solid var(--border);border-radius:6px;padding:1px 6px;margin-left:6px">v3.60</span></h2>
+    <h2><span class="chat-ic"></span> Chat Anggota <span style="font-size:11px;color:var(--muted);font-weight:400;border:1px solid var(--border);border-radius:6px;padding:1px 6px;margin-left:6px">v3.61</span></h2>
+    <div class="ca-blast-bar">
+      <span class="blast-icon">&#128227;</span>
+      <div style="flex:1;min-width:0">
+        <div class="blast-title">Blast Chat ke Anggota</div>
+        <div class="blast-sub">Kirim satu pesan ke banyak anggota sekaligus (semua / per peran / per pekerjaan). Pesan muncul di chat masing-masing anggota.</div>
+      </div>
+      <button class="btn btn-primary btn-sm" onclick="openBlastModal()">&#128227; Blast Chat</button>
+    </div>
     <div class="ca-wrap" id="caWrap">
       <div class="ca-list-col">
         <div class="ca-member-bar">
@@ -7054,7 +7110,15 @@ async function loadChatThreads(){
     const { data, error } = await sb.from("chat_messages").select("id,thread_id,sender,email,nama,body,created_at").gte("created_at",oneYearAgoISO()).order("created_at",{ascending:false}).limit(200);
     if (error) throw error;
     const threads={};
-    (data||[]).forEach(m=>{ if(!threads[m.thread_id]){ threads[m.thread_id]={email:m.thread_id,nama:m.nama||m.email||m.thread_id,last:m.body,last_at:m.created_at}; } threads[m.thread_id].last=m.body; threads[m.thread_id].last_at=m.created_at; });
+    (data||[]).forEach(m=>{
+      if(!threads[m.thread_id]){
+        threads[m.thread_id]={email:m.thread_id,nama:m.nama||m.email||m.thread_id,last:m.body,last_at:m.created_at,last_sender:m.sender,last_nama:m.nama||""};
+      }
+      threads[m.thread_id].last=m.body;
+      threads[m.thread_id].last_at=m.created_at;
+      threads[m.thread_id].last_sender=m.sender;
+      threads[m.thread_id].last_nama=m.nama||"";
+    });
     chatThreadsCache=Object.values(threads).sort((a,b)=>new Date(b.last_at)-new Date(a.last_at));
     renderCaThreadList();
   } catch(e){ const l=$("caThreadList"); if(l) l.innerHTML='<div style="padding:14px;color:var(--danger);font-size:13px">Gagal memuat: '+escapeHtml(e.message||e)+'</div>'; }
@@ -7066,9 +7130,13 @@ function renderCaThreadList(){
   l.innerHTML = chatThreadsCache.map(t=>{
     const u=adminUnread[t.email]||0;
     const tm=new Date(t.last_at).toLocaleString("id-ID",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"});
+    // V3.61: tampilkan prefix pengirim pesan terakhir (Anda: / Nama Anggota:)
+    const isOwnLast = t.last_sender === "admin";
+    const lastLabel = isOwnLast ? "Anda" : ((t.last_nama && String(t.last_nama).trim()) ? t.last_nama : "Anggota");
+    const lastBody = String(t.last||"").slice(0,38);
     return `<div class="ca-item${activeChatThread===t.email?' active':''}" onclick="openChatThread('${escapeAttrJS(t.email)}')">
       <div class="meta"><span class="nm">${escapeHtml(t.nama)}</span>${u?'<span class="ud" style="background:#dc2626;color:#fff;font-size:10px;font-weight:700;border-radius:8px;padding:0 6px;line-height:16px">'+u+'</span>':''}</div>
-      <span class="lm">${escapeHtml(String(t.last||"").slice(0,42))}</span>
+      <span class="lm">${escapeHtml(lastLabel)}: ${escapeHtml(lastBody)}</span>
       <span class="lm" style="opacity:.6">${tm}</span>
     </div>`;
   }).join("");
@@ -7089,7 +7157,7 @@ async function openChatThread(email){
   setReplyEnabled(false, "Pilih percakapan dulu untuk membalas...", "&#8592; Pilih percakapan dulu");
   if (!IS_LIVE||!sb) return;
   try {
-    const { data, error } = await sb.from("chat_messages").select("id,sender,body,created_at").eq("thread_id",email).gte("created_at",oneYearAgoISO()).order("created_at",{ascending:true}).limit(200);
+    const { data, error } = await sb.from("chat_messages").select("id,sender,nama,body,created_at").eq("thread_id",email).gte("created_at",oneYearAgoISO()).order("created_at",{ascending:true}).limit(200);
     if (error) throw error;
     const t=chatThreadsCache.find(x=>x.email===email);
     if(h){ h.style.color=""; h.innerHTML='<b>'+escapeHtml(t?t.nama:email)+'</b><br><span style="font-size:12px;color:var(--muted)">'+escapeHtml(email)+'</span>'; }
@@ -7102,8 +7170,10 @@ async function openChatThread(email){
 function caBubble(m){
   const tm=new Date(m.created_at).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"});
   const who=m.sender==="admin"?"admin":"member";
-  const lbl=m.sender==="admin"?"Admin":"Anggota";
-  return `<div class="ca-bubble ${who}"><b>${lbl}:</b> ${escapeHtml(m.body)}<span class="ts">${tm}</span></div>`;
+  // V3.61: tampilkan nama admin & nama anggota sebenarnya (bukan label generic)
+  const personName = (m.nama && String(m.nama).trim()) ? m.nama : (m.sender==="admin" ? "Admin" : "Anggota");
+  const roleTag = m.sender==="admin" ? "Admin" : "Anggota";
+  return `<div class="ca-bubble ${who}"><b>${escapeHtml(roleTag)} &middot; ${escapeHtml(personName)}:</b> ${escapeHtml(m.body)}<span class="ts">${tm}</span></div>`;
 }
 
 function appendCaMsg(m){
@@ -7124,7 +7194,7 @@ async function sendAdminReply(){
       body: txt
     });
     if (error) throw error;
-    appendCaMsg({sender:"admin",body:txt,created_at:new Date().toISOString()});
+    appendCaMsg({sender:"admin", nama: currentUser.nama||"Admin", body:txt, created_at:new Date().toISOString()});
     toast("Balasan terkirim ke anggota.","success");
   } catch(e){ toast("Gagal kirim: "+(e.message||e),"error"); inp.value=txt; }
 }
@@ -9187,10 +9257,38 @@ async function syncFromSupabase(forceRefresh=false){
       return data || [];
     } catch(e){ return null; }
   };
+  // V3.96: hemat egress BB — cache BB in-memory (liveBukuBesar), BUKAN localStorage.
+  // BB ~5MB > quota localStorage → sbCacheSet gagal diam-diam (catch) → cache tak pernah ada → full-fetch tiap sync.
+  // count-check (HEAD ~200 byte): count Supabase == liveBukuBesar.length DAN !bbNeedsRefresh → pakai in-memory (egress BB ~0).
+  // mismatch/flag → full fetch (correctness). bbNeedsRefresh diset di _bbInsertRows (ganti temp id → real id).
+  const fetchBb = async () => {
+    const mem = liveBukuBesar;
+    if (mem && mem.length > 0) {
+      if (!forceRefresh) { cacheHits++; return mem; }
+      if (!bbNeedsRefresh) {
+        try {
+          const { count, error } = await sb.from("buku_besar").select("*", { count: "exact", head: true });
+          if (!error && count != null && Number(count) === mem.length) { cacheHits++; return mem; }
+        } catch(e) {}
+      }
+    }
+    const all = []; const PAGE = 1000; let from = 0;
+    while (true) {
+      const { data, error } = await sb.from("buku_besar").select("*").order("id", { ascending: true }).range(from, from + PAGE - 1);
+      if (error) return all.length ? all : (mem && mem.length ? mem : null);
+      if (!data || !data.length) break;
+      all.push(...data);
+      if (data.length < PAGE) break;
+      from += PAGE;
+    }
+    bbNeedsRefresh = false;
+    fetchMisses++;
+    return all.length ? all : (mem && mem.length ? mem : []);
+  };
   const [anggota, kegiatan, shuItems, neracaItems, pinjaman, settings, bukuBesar, pengurus, lapKeu, pengajuan, pelunasan, simpananWajib, penghapusanQueue, belanjaProdukTb, belanjaOrdersTb, tabunganRkTb, tabunganStTb, tabunganPcTb, kodePerkiraanTb] = await Promise.all([
     fetchTable("anggota"), fetchTable("kegiatan"), fetchTable("shu_items"),
     fetchTable("neraca_items"), fetchTable("pinjaman"), fetchTable("settings"),
-    fetchTable("buku_besar"), fetchTable("pengurus"), fetchTable("laporan_keuangan"),
+    fetchBb(), fetchTable("pengurus"), fetchTable("laporan_keuangan"),
     fetchTable("pengajuan_pinjaman"), fetchTable("pelunasan_pinjaman"), fetchTable("simpanan_wajib_bulanan"),
     fetchTable("penghapusan_queue"),
     fetchTable("belanja_produk"), fetchTable("belanja_orders"),
@@ -10562,5 +10660,266 @@ document.addEventListener("click",function(e){
 });
 document.addEventListener("keydown",function(e){if(e.key==="Escape"){var m=document.getElementById("chartZoomModal");if(m&&m.classList.contains("show"))closeChartZoom();}});
 </script>
+
+<!-- ====================== V3.61: Blast Chat Modal ====================== -->
+<div class="modal-overlay" id="blastModal">
+  <div class="modal">
+    <div class="modal-header"><h3>&#128227; Blast Chat ke Anggota</h3><button class="modal-close" onclick="closeBlastModal()">&times;</button></div>
+    <div class="modal-body">
+      <p style="font-size:13px;color:var(--muted);margin-bottom:10px">
+        Kirim satu pesan ke banyak anggota sekaligus. Setiap penerima melihat pesan ini di chat pribadinya, dikirim atas nama <b id="blastSenderName">Admin</b>.
+      </p>
+      <div class="form-group">
+        <label>Target Penerima <span id="blastRecipCount" style="font-weight:400;color:var(--muted);font-size:12px">(0 anggota dipilih)</span></label>
+        <div class="blast-audience-grid" id="blastAudienceGrid">
+          <label><input type="checkbox" id="blastAudAll" onchange="onBlastAudienceChange()"> Semua Anggota</label>
+          <label><input type="checkbox" class="blast-aud-role" value="anggota" onchange="onBlastAudienceChange()"> Anggota</label>
+          <label><input type="checkbox" class="blast-aud-role" value="pengawas" onchange="onBlastAudienceChange()"> Pengawas</label>
+          <label><input type="checkbox" class="blast-aud-role" value="pengurus" onchange="onBlastAudienceChange()"> Pengurus</label>
+          <label><input type="checkbox" class="blast-aud-role" value="sekretaris" onchange="onBlastAudienceChange()"> Sekretaris</label>
+          <label><input type="checkbox" class="blast-aud-role" value="bendahara" onchange="onBlastAudienceChange()"> Bendahara</label>
+          <label><input type="checkbox" class="blast-aud-role" value="manager" onchange="onBlastAudienceChange()"> Badan Pengelola</label>
+          <label><input type="checkbox" class="blast-aud-role" value="admin" onchange="onBlastAudienceChange()"> Admin</label>
+          <label><input type="checkbox" class="blast-aud-role" value="admin_toko" onchange="onBlastAudienceChange()"> Admin Toko</label>
+          <label><input type="checkbox" class="blast-aud-pekerjaan" value="Karyawan PLN" onchange="onBlastAudienceChange()"> Karyawan PLN</label>
+          <label><input type="checkbox" class="blast-aud-pekerjaan" value="TAD" onchange="onBlastAudienceChange()"> TAD</label>
+          <label><input type="checkbox" class="blast-aud-pekerjaan" value="Pensiunan" onchange="onBlastAudienceChange()"> Pensiunan</label>
+        </div>
+        <small style="display:block;color:var(--muted);font-size:11.5px;margin-top:6px;line-height:1.45">
+          Centang kategori yang ingin dihubungi. "Semua Anggota" = semua pengguna terdaftar (kecuali Anda sendiri). Anda dapat mencampur beberapa kategori — penerima ganda otomatis dihilangkan.
+        </small>
+      </div>
+      <div class="form-group">
+        <label>Pesan Blast</label>
+        <textarea id="blastBody" placeholder="Tulis pesan broadcast di sini... (mis. Pengingat rapat anggota Sabtu 09.00 di kantor koperasi)" maxlength="1000"></textarea>
+        <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:4px">
+          <span>Pesan akan ditampilkan dengan ikon &#128227; di chat anggota.</span>
+          <span><span id="blastCharCount">0</span>/1000</span>
+        </div>
+      </div>
+      <div id="blastProgress" aria-live="polite"></div>
+      <div style="display:flex;gap:8px;margin-top:16px">
+        <button class="btn btn-ghost" style="flex:1" onclick="closeBlastModal()">Batal</button>
+        <button class="btn btn-primary" style="flex:2" id="blastSendBtn" onclick="sendBlastChat()">&#128227; Kirim Blast</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   V3.61: Blast Chat — admin/manager/pengurus kirim pesan massal
+   ============================================================ */
+function blastRecipientsList(){
+  if (!currentUser || !liveUsers || !liveUsers.length) return [];
+  const audAll = document.getElementById("blastAudAll");
+  const rolesChecked = Array.from(document.querySelectorAll(".blast-aud-role:checked")).map(c=>c.value);
+  const pekerjaanChecked = Array.from(document.querySelectorAll(".blast-aud-pekerjaan:checked")).map(c=>c.value);
+  const wantAll = !!(audAll && audAll.checked);
+  // Jika tidak ada filter dipilih sama sekali, kembalikan kosong
+  if (!wantAll && !rolesChecked.length && !pekerjaanChecked.length) return [];
+  const me = currentUser.email || "";
+  let list = liveUsers.filter(u => u && u.email && String(u.email).toLowerCase() !== String(me).toLowerCase());
+  if (!wantAll){
+    list = list.filter(u => {
+      const roleOk = rolesChecked.length && rolesChecked.includes(u.role);
+      const pekOk = pekerjaanChecked.length && pekerjaanChecked.includes(u.pekerjaan);
+      return roleOk || pekOk;
+    });
+  }
+  // Hilangkan duplikat email
+  const seen = new Set(); const out = [];
+  list.forEach(u => { const k = String(u.email).toLowerCase(); if (!seen.has(k)){ seen.add(k); out.push(u); } });
+  return out;
+}
+function onBlastAudienceChange(){
+  const audAll = document.getElementById("blastAudAll");
+  const roleCbs = document.querySelectorAll(".blast-aud-role");
+  const pekCbs = document.querySelectorAll(".blast-aud-pekerjaan");
+  // Jika "Semua" dicentang, disable checkbox lain
+  if (audAll && audAll.checked){
+    roleCbs.forEach(c=>{ c.checked=false; c.disabled=true; });
+    pekCbs.forEach(c=>{ c.checked=false; c.disabled=true; });
+  } else {
+    roleCbs.forEach(c=>{ c.disabled=false; });
+    pekCbs.forEach(c=>{ c.disabled=false; });
+  }
+  const recips = blastRecipientsList();
+  const cnt = document.getElementById("blastRecipCount");
+  if (cnt) cnt.textContent = "(" + recips.length + " anggota dipilih)";
+}
+function openBlastModal(){
+  if (!canManageChat()){ toast("Hanya Admin/Pengurus/Bendahara/Manager yang dapat blast chat.","error"); return; }
+  if (!IS_LIVE || !sb){ toast("Blast chat hanya tersedia saat terhubung server (mode LIVE).","info"); return; }
+  // Reset form
+  const audAll = document.getElementById("blastAudAll");
+  if (audAll) audAll.checked = false;
+  document.querySelectorAll(".blast-aud-role, .blast-aud-pekerjaan").forEach(c=>{ c.checked=false; c.disabled=false; });
+  const body = document.getElementById("blastBody"); if (body) body.value = "";
+  const prog = document.getElementById("blastProgress"); if (prog) prog.innerHTML = "";
+  const cc = document.getElementById("blastCharCount"); if (cc) cc.textContent = "0";
+  const sn = document.getElementById("blastSenderName");
+  if (sn && currentUser) sn.textContent = (currentUser.nama || "Admin") + " (" + roleLabelOf(currentUser.role) + ")";
+  const btn = document.getElementById("blastSendBtn"); if (btn){ btn.disabled = false; btn.innerHTML = "&#128227; Kirim Blast"; }
+  onBlastAudienceChange();
+  document.getElementById("blastModal").classList.add("show");
+  const body2 = document.getElementById("blastBody"); if (body2) setTimeout(()=>body2.focus(), 100);
+  // Char counter
+  if (body && !body._blastBound){
+    body.addEventListener("input", function(){
+      const c = document.getElementById("blastCharCount");
+      if (c) c.textContent = String(body.value.length);
+    });
+    body._blastBound = true;
+  }
+}
+function closeBlastModal(){
+  const m = document.getElementById("blastModal");
+  if (m) m.classList.remove("show");
+}
+async function sendBlastChat(){
+  if (!IS_LIVE || !sb){ toast("Mode demo — blast tidak tersimpan.","error"); return; }
+  if (!currentUser){ toast("Anda belum login.","error"); return; }
+  const bodyEl = document.getElementById("blastBody");
+  if (!bodyEl) return;
+  const raw = bodyEl.value.trim();
+  if (!raw){ toast("Pesan blast tidak boleh kosong.","error"); bodyEl.focus(); return; }
+  if (raw.length > 1000){ toast("Pesan maksimal 1000 karakter.","error"); return; }
+  const recips = blastRecipientsList();
+  if (!recips.length){ toast("Pilih minimal satu kategori penerima.","error"); return; }
+  const btn = document.getElementById("blastSendBtn");
+  const prog = document.getElementById("blastProgress");
+  if (btn){ btn.disabled = true; btn.innerHTML = "Mengirim..."; }
+  // Pesan ditandai dengan ikon megaphone agar anggota tahu ini blast
+  const body = "\uD83D\uDCE3 " + raw;
+  const senderName = currentUser.nama || "Admin";
+  const senderEmail = currentUser.email || "";
+  let ok = 0, fail = 0;
+  const total = recips.length;
+  if (prog) prog.innerHTML = "Memulai pengiriman ke <b>" + total + "</b> penerima...";
+  // Batch insert: kelompokkan 25 pesan per INSERT (Supabase bisa multi-row insert)
+  const BATCH = 25;
+  for (let i = 0; i < recips.length; i += BATCH){
+    const slice = recips.slice(i, i + BATCH);
+    const rows = slice.map(u => ({
+      thread_id: u.email,
+      sender: "admin",
+      email: senderEmail,
+      nama: senderName,
+      body: body
+    }));
+    try {
+      const { error } = await sb.from("chat_messages").insert(rows);
+      if (error) throw error;
+      ok += slice.length;
+    } catch(e){
+      fail += slice.length;
+      console.warn("Blast batch gagal:", e.message || e, slice);
+    }
+    if (prog){
+      const done = Math.min(i + BATCH, recips.length);
+      prog.innerHTML = "Mengirim <b>" + done + "/" + total + "</b>..." + (fail ? ' <span class="err">' + fail + " gagal</span>" : "");
+    }
+    // Beri jeda kecil antar batch agar tidak membebani Supabase
+    if (i + BATCH < recips.length){
+      await new Promise(r => setTimeout(r, 150));
+    }
+  }
+  if (btn){ btn.disabled = false; btn.innerHTML = "&#128227; Kirim Blast"; }
+  if (prog){
+    if (fail === 0){
+      prog.innerHTML = '<span class="ok">\u2705 Blast terkirim ke ' + ok + ' anggota.</span>';
+    } else if (ok === 0){
+      prog.innerHTML = '<span class="err">\u274C Gagal mengirim ke semua ' + fail + ' penerima. Coba lagi.</span>';
+    } else {
+      prog.innerHTML = '<span class="ok">\u2705 Terkirim: ' + ok + '</span> &middot; <span class="err">gagal: ' + fail + '</span>';
+    }
+  }
+  if (ok > 0){
+    toast("Blast terkirim ke " + ok + " anggota.", "success");
+    // Segarkan daftar thread supaya pesan blast muncul di inbox admin
+    try { await loadChatThreads(); } catch(e){}
+  } else {
+    toast("Blast gagal terkirim.", "error");
+  }
+}
+
+/* ============================================================
+   V3.61: PWA — install banner + service worker registration
+   ============================================================ */
+(function(){
+  let deferredPrompt = null;
+  const banner = document.getElementById("pwaInstallBanner");
+  function showBanner(){
+    if (!banner || !deferredPrompt) return;
+    banner.classList.add("show");
+  }
+  function hideBanner(){
+    if (banner) banner.classList.remove("show");
+  }
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    // Tampilkan banner kalau user belum pernah dismiss & app belum terinstall
+    try {
+      const dismissed = localStorage.getItem("pwa_install_dismissed");
+      if (dismissed === "1") return;
+    } catch(_) {}
+    showBanner();
+  });
+  window.addEventListener("appinstalled", () => {
+    hideBanner();
+    deferredPrompt = null;
+    try { localStorage.setItem("pwa_install_dismissed", "1"); } catch(_) {}
+    toast("Aplikasi KPIJAR berhasil dipasang.", "success");
+  });
+  // Pasang handler tombol banner
+  document.addEventListener("click", (e) => {
+    const yes = e.target.closest("#pwaInstallBanner .pwa-yes");
+    const no = e.target.closest("#pwaInstallBanner .pwa-no");
+    if (yes){
+      e.preventDefault();
+      if (deferredPrompt){
+        deferredPrompt.prompt();
+        deferredPrompt.userChoice.then(() => {
+          deferredPrompt = null;
+          hideBanner();
+        }).catch(()=>{ hideBanner(); });
+      } else {
+        toast("Gunakan menu browser (Tambahkan ke Layar Utama / Install App) untuk memasang.", "info");
+        hideBanner();
+      }
+    } else if (no){
+      e.preventDefault();
+      hideBanner();
+      try { localStorage.setItem("pwa_install_dismissed", "1"); } catch(_) {}
+    }
+  });
+  // Register service worker
+  if ("serviceWorker" in navigator){
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("sw.js").then((reg) => {
+        // console.log("[PWA] SW registered:", reg.scope);
+      }).catch((err) => {
+        console.warn("[PWA] SW registration failed:", err);
+      });
+    });
+  }
+})();
+</script>
+
+<!-- PWA install banner -->
+<div id="pwaInstallBanner" role="dialog" aria-label="Pasang aplikasi">
+  <img src="icon-192.png" alt="" class="pwa-ic" onerror="this.style.display='none'">
+  <div class="pwa-txt">
+    <b>Pasang Aplikasi Koperasi</b>
+    <span>Akses cepat dari layar utama, mode offline untuk riwayat.</span>
+  </div>
+  <div class="pwa-actions">
+    <button class="pwa-no" type="button">Nanti</button>
+    <button class="pwa-yes" type="button">Pasang</button>
+  </div>
+</div>
+
 </body>
 </html>
