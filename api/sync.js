@@ -1,5 +1,5 @@
 // Vercel serverless function: sinkron Supabase -> Neon (delta buku_besar + full refresh tabel kecil).
-// v1.1 (redeploy agar env vars ter-snapshot ke build).
+// v1.2 (kolom numeric + redeploy snapshot env).
 // Kredensial dari env vars Vercel (bukan di kode/client). Dipanggil Vercel Cron (vercel.json)
 // dgn Authorization: Bearer <SYNC_TOKEN>, atau manual: /api/sync?token=<SYNC_TOKEN>.
 // Opsional: /api/sync?token=..&action=setup -> buat/reset role read-only plb_read + return conn string.
@@ -68,7 +68,6 @@ function rowParams(row){
     const i = vals.length + 1;
     if (v === null || v === undefined) ph.push("NULL");
     else if (typeof v === "boolean") { ph.push("$" + i + "::boolean"); vals.push(v); }
-    else if (typeof v === "number" && Number.isInteger(v)) { ph.push("$" + i + "::bigint"); vals.push(v); }
     else if (typeof v === "number") { ph.push("$" + i + "::numeric"); vals.push(v); }
     else if (typeof v === "object") { ph.push("$" + i + "::jsonb"); vals.push(JSON.stringify(v)); }
     else { ph.push("$" + i); vals.push(String(v)); }
@@ -112,6 +111,16 @@ async function ensurePk(table){
 
 async function syncBukuBesar(){
   const st = { mode: "delta", inserted: 0, match: false };
+  // v1.2: pastikan debet/kredit numeric (Supabase bisa berisi desimal; schema backup lama bigint)
+  try {
+    const ct = await neonSql("select column_name, data_type from information_schema.columns where table_name='buku_besar' and column_name in ('debet','kredit')");
+    for (const r of ct){
+      if (r.data_type !== "numeric"){
+        await neonSql("ALTER TABLE buku_besar ALTER COLUMN " + qi(r.column_name) + " TYPE numeric");
+        st["altered_" + r.column_name] = true;
+      }
+    }
+  } catch(e){ st.alter_err = String(e && e.message || e).slice(0, 100); }
   const c = await neonSql("select count(*)::bigint as n, max(id) as mx from buku_besar");
   const mx = Number(c[0].mx || 0);
   await ensurePk("buku_besar");
