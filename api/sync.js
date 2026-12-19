@@ -1,5 +1,5 @@
 // Vercel serverless function: sinkron Supabase -> Neon (delta buku_besar + full refresh tabel kecil).
-// v1.3 (schema-drift auto add column).
+// v1.5 (TRIGGER_TOKEN fallback dari trigger_config.json di repo — tanpa perlu env Vercel).
 // Kredensial dari env vars Vercel (bukan di kode/client). Dipanggil Vercel Cron (vercel.json)
 // dgn Authorization: Bearer <SYNC_TOKEN>, atau manual: /api/sync?token=<SYNC_TOKEN>.
 // Opsional: /api/sync?token=..&action=setup -> buat/reset role read-only plb_read + return conn string.
@@ -8,6 +8,8 @@ const SB_KEY = process.env.SUPA_SERVICE_KEY || "";
 const NEON_CONN = process.env.NEON_OWNER_URL || "";
 const NEON_HOST = process.env.NEON_HOST || "";
 const SYNC_TOKEN = process.env.SYNC_TOKEN || "";
+const TRIGGER_TOKEN = process.env.TRIGGER_TOKEN
+  || (() => { try { return require("./trigger_config.json").token || ""; } catch(e){ return ""; } })(); // fallback: config di repo (token trigger memang public/di-embed client)
 
 const FULL_TABLES = ["anggota","belanja_orders","belanja_produk","chat_messages","kegiatan",
   "kode_perkiraan","laporan_keuangan","pelunasan_pinjaman","pengajuan_pinjaman",
@@ -159,20 +161,52 @@ async function setupReadonly(){
   return { bb_rows: Number(test[0].n), anggota_denied: denied, read_conn };
 }
 
+async function deltaBukuBesarOnly(){
+  const st = { inserted: 0, match: false };
+  const c = await neonSql("select count(*)::bigint as n, max(id) as mx from buku_besar");
+  const mx = Number(c[0].mx || 0);
+  await ensurePk("buku_besar");
+  const fresh = await supaFetchAll("buku_besar", ["id", "gt." + mx], "id.asc");
+  st.inserted = await neonInsert("buku_besar", fresh, true);
+  const n1 = Number((await neonSql("select count(*)::bigint as n from buku_besar"))[0].n);
+  const supaN = await supaCount("buku_besar");
+  if (n1 !== supaN){
+    st.fullRefresh = true;
+    const all = await supaFetchAll("buku_besar", null, "id.asc");
+    await neonSql("DELETE FROM buku_besar");
+    await neonInsert("buku_besar", all, false);
+    st.match = Number((await neonSql("select count(*)::bigint as n from buku_besar"))[0].n) === supaN;
+  } else {
+    st.match = true;
+  }
+  st.neon = n1;
+  st.supa = supaN;
+  return st;
+}
+
 module.exports = async (req, res) => {
   const url = new URL(req.url, "http://x");
+  const action = url.searchParams.get("action") || "sync";
   const token = url.searchParams.get("token") || "";
   const auth = (req.headers["authorization"] || "").replace(/^Bearer\s+/i, "");
-  if (!SYNC_TOKEN || (token !== SYNC_TOKEN && auth !== SYNC_TOKEN)){
+  const isFull = !!SYNC_TOKEN && (token === SYNC_TOKEN || auth === SYNC_TOKEN);
+  const isTrig = !!TRIGGER_TOKEN && (token === TRIGGER_TOKEN || auth === TRIGGER_TOKEN);
+  // TRIGGER_TOKEN (dari client) hanya boleh action=delta — sync BB saja, tanpa akses data lain
+  if (!isFull && !(isTrig && action === "delta")){
+    return res.status(401).json({ error: "unauthorized" });
+  }
+  if (!isFull && action !== "delta"){
     return res.status(401).json({ error: "unauthorized" });
   }
   if (!SB_URL || !SB_KEY || !NEON_CONN || !NEON_HOST){
     return res.status(500).json({ error: "env belum lengkap (SUPA_URL/SUPA_SERVICE_KEY/NEON_OWNER_URL/NEON_HOST)" });
   }
   try {
-    const out = { ts: new Date().toISOString(), action: url.searchParams.get("action") || "sync" };
+    const out = { ts: new Date().toISOString(), action };
     if (out.action === "setup"){
       out.setup = await setupReadonly();
+    } else if (out.action === "delta"){
+      out.delta = await deltaBukuBesarOnly();
     } else {
       const t0 = Date.now();
       out.buku_besar = await syncBukuBesar();
