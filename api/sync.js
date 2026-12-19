@@ -1,4 +1,5 @@
 // Vercel serverless function: sinkron Supabase -> Neon (delta buku_besar + full refresh tabel kecil).
+// v1.1 (redeploy agar env vars ter-snapshot ke build).
 // Kredensial dari env vars Vercel (bukan di kode/client). Dipanggil Vercel Cron (vercel.json)
 // dgn Authorization: Bearer <SYNC_TOKEN>, atau manual: /api/sync?token=<SYNC_TOKEN>.
 // Opsional: /api/sync?token=..&action=setup -> buat/reset role read-only plb_read + return conn string.
