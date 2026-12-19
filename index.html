@@ -1248,6 +1248,9 @@ const IS_LIVE = (SUPABASE_URL.startsWith("http") && !SUPABASE_URL.includes("GANT
 let sb = null;
 if (IS_LIVE) {
   sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  // V3.100: pre-warm Neon compute saat user mengisi login — biar first-load BB
+  // sempat dijawab Neon (hemat ~5MB egress Supabase per sesi) sebelum race timeout.
+  try { if (typeof neonQuery === "function") setTimeout(function(){ neonQuery("SELECT 1", [], 12000); }, 400); } catch(e){}
   sb.auth.onAuthStateChange((event, session) => {
     if (event === "PASSWORD_RECOVERY" && session){
       const m = $("recoveryModal"); if (m) m.classList.add("show");
@@ -9278,6 +9281,57 @@ function sbCacheGet(name){try{const raw=localStorage.getItem(SB_CACHE_PREFIX+nam
 function sbCacheSet(name,data){try{localStorage.setItem(SB_CACHE_PREFIX+name,JSON.stringify({t:Date.now(),d:data}));}catch(e){}}
 function sbCacheClear(){try{Object.keys(localStorage).filter(k=>k.startsWith(SB_CACHE_PREFIX)).forEach(k=>localStorage.removeItem(k));}catch(e){}}
 function sbCacheAgeSec(){try{let mn=Infinity;Object.keys(localStorage).filter(k=>k.startsWith(SB_CACHE_PREFIX)).forEach(k=>{const o=JSON.parse(localStorage.getItem(k)||"{}");if(o&&o.t){const a=(Date.now()-o.t)/1000;if(a<mn)mn=a;}});return mn===Infinity?null:Math.round(mn);}catch(e){return null;}}
+/* ===== V3.100: Neon HTTP SQL (hemat egress Supabase) =====
+   BB first-load di-race: Neon (0 egress Supabase) vs budget 3.5s -> fallback Supabase.
+   NEON_READ_URL diisi patch_neon_client.py dari scripts/.neon_read_env (role read-only
+   plb_read, hanya SELECT buku_besar). Placeholder/kosong/gagal = disabled, aman. */
+const NEON_HOST = "ep-soft-union-bi71ygoj-pooler.c-5.ap-southeast-1.aws.neon.tech";
+const NEON_READ_URL = "postgresql://plb_read:d6ec05bd3820542mf62Ax9!@ep-soft-union-bi71ygoj-pooler.c-5.ap-southeast-1.aws.neon.tech/neondb?sslmode=require";
+function neonQuery(_sql, _params, _ms){
+  if (!NEON_READ_URL || NEON_READ_URL.indexOf("__NEON") === 0) return Promise.resolve(null);
+  const ms = _ms || 8000;
+  return new Promise(function(resolve){
+    let done = false;
+    const finish = function(v){ if (!done){ done = true; resolve(v); } };
+    const ctl = ("AbortController" in window) ? new AbortController() : null;
+    const tid = ctl ? setTimeout(function(){ finish(null); try{ctl.abort();}catch(e){} }, ms) : setTimeout(function(){ finish(null); }, ms);
+    fetch("https://" + NEON_HOST + "/sql", {
+      method: "POST",
+      headers: { "Neon-Connection-String": NEON_READ_URL, "Content-Type": "application/json" },
+      body: JSON.stringify({ query: _sql, params: _params || [] }),
+      signal: ctl ? ctl.signal : undefined
+    }).then(function(r){
+      if (!r.ok) { clearTimeout(tid); return finish(null); }
+      r.json().then(function(j){
+        clearTimeout(tid);
+        try { localStorage.setItem("neonWarmUntil", String(Date.now() + 4*60*1000)); } catch(e){}
+        finish((j && j.rows) ? j.rows : null);
+      }).catch(function(){ clearTimeout(tid); finish(null); });
+    }).catch(function(){ clearTimeout(tid); finish(null); });
+  });
+}
+function _neonMapBb(b){
+  return { id:Number(b.id), ku:b.ku||"104", kb:b.kb||"", tanggal:b.tanggal,
+    no_bukti:b.no_bukti||"", uraian:b.uraian||"", kp:b.kp||"", sub:b.sub||"", akun:b.akun||"",
+    debet:Number(b.debet)||0, kredit:Number(b.kredit)||0 };
+}
+async function _neonFetchBbFull(msBudget){
+  const deadline = Date.now() + msBudget;
+  const all = []; let from = 0; const P = 1000;
+  try {
+    while (true){
+      const remain = deadline - Date.now();
+      if (remain <= 0) return null;
+      const rows = await neonQuery("SELECT id,ku,kb,tanggal,no_bukti,uraian,kp,sub,akun,debet,kredit FROM buku_besar ORDER BY id ASC LIMIT 1000 OFFSET " + from, [], Math.min(remain, 9000));
+      if (!rows) return null;
+      if (!rows.length) break;
+      all.push(...rows);
+      if (rows.length < P) break;
+      from += P;
+    }
+    return all.length ? all.map(_neonMapBb) : null;
+  } catch(e){ return null; }
+}
 async function syncFromSupabase(forceRefresh=false){
   if (!IS_LIVE || !sb) return;
   let cacheHits=0, fetchMisses=0;
@@ -9355,6 +9409,12 @@ async function syncFromSupabase(forceRefresh=false){
           }
         }
       } catch(e) {}
+    }
+    // V3.100: first-load BB — race Neon (0 egress Supabase ~5MB) vs budget 3.5s;
+    // cold/timeout/gagal -> fallback Supabase paginated di bawah (perilaku lama).
+    if ((!mem || !mem.length) && typeof _neonFetchBbFull === "function"){
+      const _nr = await _neonFetchBbFull(3500);
+      if (_nr && _nr.length){ bbNeedsRefresh = false; fetchMisses++; return _nr; }
     }
     const all = []; const PAGE = 1000; let from = 0;
     while (true) {
