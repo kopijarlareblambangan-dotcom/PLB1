@@ -2812,6 +2812,7 @@ async function saveRecord(table, data, label){
     const { error } = await sb.from(table).insert({ ...data, created_by: currentUser.id });
     if (error){ toast("Gagal simpan "+label+": "+error.message, "error"); return false; }
     toast(label+" tersimpan ke Supabase.", "success");
+    try { if (typeof neonTriggerSync === "function") neonTriggerSync(); } catch(e){}
     // Refresh data from Supabase so new input appears immediately
     await syncFromSupabase(true);
   } else {
@@ -9276,7 +9277,7 @@ function evaluasiNarasi(rows){
 
 /* V3.60.10: cache browser (localStorage) untuk data Supabase — cache-first + TTL.
    Mutasi: syncFromSupabase(true) (force). Init/page-load: cache-first (cepat, tanpa fetch ulang). */
-const SB_CACHE_PREFIX="sbc_", SB_CACHE_TTL=5*60*1000;
+const SB_CACHE_PREFIX="sbc_", SB_CACHE_TTL=10*60*1000; /* V3.101: 5->10 menit, hemat egress tabel kecil (forceRefresh tetap lewat) */
 function sbCacheGet(name){try{const raw=localStorage.getItem(SB_CACHE_PREFIX+name);if(!raw)return null;const o=JSON.parse(raw);if(!o||Date.now()-o.t>SB_CACHE_TTL)return null;return o.d;}catch(e){return null;}}
 function sbCacheSet(name,data){try{localStorage.setItem(SB_CACHE_PREFIX+name,JSON.stringify({t:Date.now(),d:data}));}catch(e){}}
 function sbCacheClear(){try{Object.keys(localStorage).filter(k=>k.startsWith(SB_CACHE_PREFIX)).forEach(k=>localStorage.removeItem(k));}catch(e){}}
@@ -9287,6 +9288,18 @@ function sbCacheAgeSec(){try{let mn=Infinity;Object.keys(localStorage).filter(k=
    plb_read, hanya SELECT buku_besar). Placeholder/kosong/gagal = disabled, aman. */
 const NEON_HOST = "ep-soft-union-bi71ygoj-pooler.c-5.ap-southeast-1.aws.neon.tech";
 const NEON_READ_URL = "postgresql://plb_read:d6ec05bd3820542mf62Ax9!@ep-soft-union-bi71ygoj-pooler.c-5.ap-southeast-1.aws.neon.tech/neondb?sslmode=require";
+/* V3.101: trigger token — HANYA bisa memicu sync delta BB di /api/sync (tanpa akses data).
+   Dipanggil fire-and-forget setelah penyimpanan (throttle 10 menit) supaya Neon
+   segar sepanjang hari, bukan cuma lewat cron 05:00 WIB. */
+const NEON_TRIGGER_TOKEN = "02bd3460fc76ca2ea538f2a5308c038a";
+let _neonTrigAt = 0;
+function neonTriggerSync(){
+  if (!NEON_TRIGGER_TOKEN || NEON_TRIGGER_TOKEN.indexOf("__NEON") === 0) return;
+  const now = Date.now();
+  if (now - _neonTrigAt < 10*60*1000) return;
+  _neonTrigAt = now;
+  try { fetch("/api/sync?token=" + encodeURIComponent(NEON_TRIGGER_TOKEN) + "&action=delta").catch(function(){}); } catch(e){}
+}
 function neonQuery(_sql, _params, _ms){
   if (!NEON_READ_URL || NEON_READ_URL.indexOf("__NEON") === 0) return Promise.resolve(null);
   const ms = _ms || 8000;
@@ -9410,11 +9423,41 @@ async function syncFromSupabase(forceRefresh=false){
         }
       } catch(e) {}
     }
-    // V3.100: first-load BB — race Neon (0 egress Supabase ~5MB) vs budget 3.5s;
-    // cold/timeout/gagal -> fallback Supabase paginated di bawah (perilaku lama).
+    // V3.101: first-load BB — race Neon (0 egress Supabase ~5MB) vs budget 3.5s.
+    // SETELAH Neon menang: verifikasi freshness ke Supabase (HEAD ~200 byte):
+    //  count == neon        -> langsung pakai Neon (0 egress data)
+    //  count >  neon        -> delta id>maxId dari Supabase (KB, airtight)
+    //  count <  neon        -> Neon kebanyakan (ada delete belum sinkron) -> full fetch Supabase
+    //  HEAD gagal           -> best-effort pakai Neon
     if ((!mem || !mem.length) && typeof _neonFetchBbFull === "function"){
       const _nr = await _neonFetchBbFull(3500);
-      if (_nr && _nr.length){ bbNeedsRefresh = false; fetchMisses++; return _nr; }
+      if (_nr && _nr.length){
+        let _useNeon = true;
+        try {
+          const { count: _c, error: _e } = await sb.from("buku_besar").select("*", { count: "exact", head: true });
+          if (!_e && _c != null){
+            const _tot = Number(_c);
+            if (_tot > _nr.length){
+              let _mx = 0;
+              for (const r of _nr){ const v = Number(r.id) || 0; if (v > _mx) _mx = v; }
+              const rows2 = []; const IPAGE = 1000; let ifrom = 0; let incErr = false;
+              while (true) {
+                const { data, error: e2 } = await sb.from("buku_besar").select("*").gt("id", _mx).order("id", { ascending: true }).range(ifrom, ifrom + IPAGE - 1);
+                if (e2) { incErr = true; break; }
+                if (!data || !data.length) break;
+                rows2.push(...data);
+                if (data.length < IPAGE) break;
+                ifrom += IPAGE;
+              }
+              if (!incErr){ bbNeedsRefresh = false; fetchMisses++; return _nr.concat(rows2); }
+              _useNeon = false; // incremental gagal -> jangan risiko basi, full fetch Supabase
+            } else if (_tot < _nr.length){
+              _useNeon = false;
+            }
+          }
+        } catch(e) {}
+        if (_useNeon){ bbNeedsRefresh = false; fetchMisses++; return _nr; }
+      }
     }
     const all = []; const PAGE = 1000; let from = 0;
     while (true) {
@@ -10222,7 +10265,7 @@ async function belanjaLiveWrite(table,row,id){
   for(var attempt=0;attempt<8;attempt++){
     var op = id ? sb.from(table).update(cur).eq("id",id) : sb.from(table).insert(cur);
     var r=await op, error=r&&r.error;
-    if(!error){ if(stripped.length) toast("Skema Supabase '"+table+"' belum punya kolom: "+stripped.join(", ")+". Data tetap tersimpan, tetapi jalankan SQL ALTER TABLE "+table+" ADD COLUMN <kolom> agar fitur tersimpan penuh ke server.","info",9000); return {error:null}; }
+    if(!error){ try{ if (typeof neonTriggerSync === "function") neonTriggerSync(); }catch(e){} if(stripped.length) toast("Skema Supabase '"+table+"' belum punya kolom: "+stripped.join(", ")+". Data tetap tersimpan, tetapi jalankan SQL ALTER TABLE "+table+" ADD COLUMN <kolom> agar fitur tersimpan penuh ke server.","info",9000); return {error:null}; }
     var mm=String(error.message||"").match(/Could not find the ['"]?([\w_]+)['"]? column/i);
     if(mm && cur[mm[1]]!==undefined){ stripped.push(mm[1]); delete cur[mm[1]]; continue; }
     return {error:error};
