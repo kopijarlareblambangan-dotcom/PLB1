@@ -345,6 +345,7 @@ input:disabled,select:disabled{opacity:.65;cursor:not-allowed}
 .toast.success{background:#14532d;border-left-color:#4ade80}
 .toast.error{background:#7f1d1d;border-left-color:#fca5a5}
 .toast.info{background:#0c4a6e;border-left-color:#7dd3fc}
+.toast.warning{background:#713f12;border-left-color:#fbbf24}
 @keyframes toastIn{from{transform:translateY(24px) scale(.95);opacity:0}to{transform:none;opacity:1}}
 
 /* ============================ Struktur organisasi ============================ */
@@ -2685,9 +2686,30 @@ async function submitBukuBesar(e){
     akun: (CHART_OF_ACCOUNTS[kp] && CHART_OF_ACCOUNTS[kp].nama) || kp,
     debet, kredit
   };
-  const _dup = bukuBesarRowsRaw().find(b=> (b.tanggal||"")===(data.tanggal||"") && (Number(b.debet)||0)===debet && (Number(b.kredit)||0)===kredit && (b.uraian||"").trim().toLowerCase()===(data.uraian||"").trim().toLowerCase());
-  if (_dup){
-    if (!confirm("Transaksi serupa sudah ada di tanggal yang sama:\n"+fmtTgl(data.tanggal)+" · "+fmtIDR(debet||kredit)+" — "+data.uraian+"\n\nSimpan juga transaksi ini?")) return;
+  // Deteksi input ganda: "sama persis" (semua field) vs "serupa" (tgl+nominal+uraian)
+  const _norm = s => String(s||"").trim().toLowerCase();
+  const _rows = bukuBesarRowsRaw();
+  const _exact = _rows.find(b =>
+    _norm(b.ku)===_norm(data.ku) && _norm(b.kb)===_norm(data.kb) &&
+    (b.tanggal||"")===(data.tanggal||"") && _norm(b.no_bukti)===_norm(data.no_bukti) &&
+    _norm(b.uraian)===_norm(data.uraian) && (b.kp||"")===(data.kp||"") &&
+    _norm(b.sub)===_norm(data.sub||"") &&
+    (Number(b.debet)||0)===debet && (Number(b.kredit)||0)===kredit);
+  if (_exact){
+    toast("Transaksi SAMA PERSIS sudah ada — kemungkinan input ganda, cek ulang.", "warning");
+    if (!confirm("⚠️ PERINGATAN: Transaksi SAMA PERSIS sudah tersimpan:\n\n"+
+      fmtTgl(data.tanggal)+" · "+data.kp+(data.sub?"."+data.sub:"")+" · "+
+      fmtIDR(debet||kredit)+(debet?" (D)":(kredit?" (K)":""))+"\n"+
+      "NB: "+data.no_bukti+" · "+data.uraian+
+      "\n\nKemungkinan input ganda (double-input). Simpan JUGA transaksi ini?")) return;
+  } else {
+    const _sim = _rows.find(b => (b.tanggal||"")===(data.tanggal||"") && (Number(b.debet)||0)===debet && (Number(b.kredit)||0)===kredit && _norm(b.uraian)===_norm(data.uraian));
+    if (_sim){
+      toast("Transaksi serupa sudah ada di tanggal yang sama — cek apakah duplikat.", "warning");
+      if (!confirm("Transaksi serupa (tgl + nominal + uraian sama, field lain mungkin beda) sudah ada:\n"+
+        fmtTgl(data.tanggal)+" · "+fmtIDR(debet||kredit)+" — "+data.uraian+
+        "\n\nSimpan juga transaksi ini?")) return;
+    }
   }
   await saveRecord("buku_besar", data, "Buku Besar");
   f.reset();
