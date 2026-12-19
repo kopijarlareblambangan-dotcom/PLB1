@@ -1,0 +1,188 @@
+// Vercel serverless function: sinkron Supabase -> Neon (delta buku_besar + full refresh tabel kecil).
+// Kredensial dari env vars Vercel (bukan di kode/client). Dipanggil Vercel Cron (vercel.json)
+// dgn Authorization: Bearer <SYNC_TOKEN>, atau manual: /api/sync?token=<SYNC_TOKEN>.
+// Opsional: /api/sync?token=..&action=setup -> buat/reset role read-only plb_read + return conn string.
+const SB_URL = process.env.SUPA_URL || "";
+const SB_KEY = process.env.SUPA_SERVICE_KEY || "";
+const NEON_CONN = process.env.NEON_OWNER_URL || "";
+const NEON_HOST = process.env.NEON_HOST || "";
+const SYNC_TOKEN = process.env.SYNC_TOKEN || "";
+
+const FULL_TABLES = ["anggota","belanja_orders","belanja_produk","chat_messages","kegiatan",
+  "kode_perkiraan","laporan_keuangan","pelunasan_pinjaman","pengajuan_pinjaman",
+  "penghapusan_queue","pengurus","pinjaman","profiles","settings",
+  "simpanan_wajib_bulanan","tabungan_pencairan","tabungan_rekening","tabungan_setoran"];
+const CHUNK = 250;
+
+function qi(s){ return '"' + String(s).replace(/"/g,'""') + '"'; }
+function neonTimeout(ms){ try { return AbortSignal.timeout(ms); } catch(e){ return undefined; } }
+
+async function neonSql(query, params, ms){
+  const r = await fetch("https://" + NEON_HOST + "/sql", {
+    method: "POST",
+    headers: { "Neon-Connection-String": NEON_CONN, "Content-Type": "application/json" },
+    body: JSON.stringify({ query, params: params || [] }),
+    signal: neonTimeout(ms || 25000)
+  });
+  if (!r.ok) throw new Error("neon HTTP " + r.status + ": " + (await r.text()).slice(0,200));
+  const j = await r.json();
+  return j.rows || [];
+}
+
+async function supaPage(table, opts){
+  const qs = new URLSearchParams({ select: "*", limit: "1000", offset: String(opts.offset||0) });
+  if (opts.where) qs.set(opts.where[0], opts.where[1]);
+  if (opts.order) qs.set("order", opts.order);
+  const r = await fetch(SB_URL + "/rest/v1/" + table + "?" + qs.toString(), {
+    headers: { apikey: SB_KEY, Authorization: "Bearer " + SB_KEY },
+    signal: neonTimeout(20000)
+  });
+  if (!r.ok) throw new Error("supa " + table + " HTTP " + r.status + ": " + (await r.text()).slice(0,150));
+  return r.json();
+}
+
+async function supaFetchAll(table, where, order){
+  const rows = []; let offset = 0;
+  for (let guard = 0; guard < 200; guard++){
+    const b = await supaPage(table, { offset, where, order });
+    rows.push(...b);
+    if (b.length < 1000) return rows;
+    offset += 1000;
+  }
+  return rows;
+}
+
+async function supaCount(table){
+  const r = await fetch(SB_URL + "/rest/v1/" + table + "?select=*", {
+    headers: { apikey: SB_KEY, Authorization: "Bearer " + SB_KEY, Prefer: "count=exact", Range: "0-0" },
+    signal: neonTimeout(20000)
+  });
+  const cr = r.headers.get("content-range") || "0-0/0";
+  return parseInt(cr.split("/").pop(), 10) || 0;
+}
+
+function rowParams(row){
+  const ph = [], vals = [];
+  for (const v of Object.values(row)){
+    const i = vals.length + 1;
+    if (v === null || v === undefined) ph.push("NULL");
+    else if (typeof v === "boolean") { ph.push("$" + i + "::boolean"); vals.push(v); }
+    else if (typeof v === "number" && Number.isInteger(v)) { ph.push("$" + i + "::bigint"); vals.push(v); }
+    else if (typeof v === "number") { ph.push("$" + i + "::numeric"); vals.push(v); }
+    else if (typeof v === "object") { ph.push("$" + i + "::jsonb"); vals.push(JSON.stringify(v)); }
+    else { ph.push("$" + i); vals.push(String(v)); }
+  }
+  return { ph, vals };
+}
+
+async function neonInsert(table, rows, upsert){
+  if (!rows.length) return 0;
+  const cols = Object.keys(rows[0]);
+  const collist = cols.map(qi).join(",");
+  let total = 0;
+  for (let i = 0; i < rows.length; i += CHUNK){
+    const chunk = rows.slice(i, i + CHUNK);
+    const parts = []; const args = [];
+    for (const row of chunk){
+      const { ph, vals } = rowParams(row);
+      const fixed = []; let vi = 0;
+      for (const p of ph){
+        if (p.startsWith("$")){ args.push(vals[vi++]); fixed.push("$" + args.length); }
+        else fixed.push(p);
+      }
+      parts.push("(" + fixed.join(",") + ")");
+    }
+    let sql = "INSERT INTO public." + qi(table) + " (" + collist + ") VALUES " + parts.join(",");
+    if (upsert) sql += " ON CONFLICT (id) DO UPDATE SET " + cols.map(c => qi(c) + "=EXCLUDED." + qi(c)).join(",");
+    await neonSql(sql, args);
+    total += chunk.length;
+  }
+  return total;
+}
+
+async function ensurePk(table){
+  const r = await neonSql("select 1 from information_schema.table_constraints where table_schema='public' and table_name=$1 and constraint_type='PRIMARY KEY' LIMIT 1", [table]);
+  if (!r.length) {
+    await neonSql("ALTER TABLE public." + qi(table) + " ADD CONSTRAINT pk_" + table + " PRIMARY KEY (id)");
+    return true;
+  }
+  return false;
+}
+
+async function syncBukuBesar(){
+  const st = { mode: "delta", inserted: 0, match: false };
+  const c = await neonSql("select count(*)::bigint as n, max(id) as mx from buku_besar");
+  const mx = Number(c[0].mx || 0);
+  await ensurePk("buku_besar");
+  const fresh = await supaFetchAll("buku_besar", ["id", "gt." + mx], "id.asc");
+  st.inserted = await neonInsert("buku_besar", fresh, true);
+  const n1 = Number((await neonSql("select count(*)::bigint as n from buku_besar"))[0].n);
+  const supaN = await supaCount("buku_besar");
+  if (n1 !== supaN){
+    st.mode = "full-refresh (neon " + n1 + " vs supa " + supaN + ")";
+    const all = await supaFetchAll("buku_besar", null, "id.asc");
+    await neonSql("DELETE FROM buku_besar");
+    st.inserted = await neonInsert("buku_besar", all, false);
+    st.match = Number((await neonSql("select count(*)::bigint as n from buku_besar"))[0].n) === supaN;
+  } else {
+    st.match = true;
+  }
+  return st;
+}
+
+async function setupReadonly(){
+  const pw = (SYNC_TOKEN.slice(0, 8) + Math.random().toString(36).slice(2) + "Ax9!").slice(0, 30);
+  const q = await neonSql("select 1 from pg_roles where rolname=$1", ["plb_read"]);
+  if (q.length) await neonSql("ALTER ROLE plb_read LOGIN PASSWORD '" + pw.replace(/'/g, "''") + "'");
+  else await neonSql("CREATE ROLE plb_read LOGIN PASSWORD '" + pw.replace(/'/g, "''") + "'");
+  await neonSql("GRANT USAGE ON SCHEMA public TO plb_read");
+  await neonSql("GRANT SELECT ON buku_besar TO plb_read");
+  const read_conn = "postgresql://plb_read:" + pw + "@" + NEON_HOST + "/neondb?sslmode=require";
+  const test = await neonSql("select count(*)::bigint as n from buku_besar");
+  let denied = false;
+  try {
+    const t2 = await fetch("https://" + NEON_HOST + "/sql", { method: "POST",
+      headers: { "Neon-Connection-String": read_conn, "Content-Type": "application/json" },
+      body: JSON.stringify({ query: "select count(*) from anggota", params: [] }) });
+    denied = !t2.ok;
+  } catch(e){ denied = true; }
+  return { bb_rows: Number(test[0].n), anggota_denied: denied, read_conn };
+}
+
+module.exports = async (req, res) => {
+  const url = new URL(req.url, "http://x");
+  const token = url.searchParams.get("token") || "";
+  const auth = (req.headers["authorization"] || "").replace(/^Bearer\s+/i, "");
+  if (!SYNC_TOKEN || (token !== SYNC_TOKEN && auth !== SYNC_TOKEN)){
+    return res.status(401).json({ error: "unauthorized" });
+  }
+  if (!SB_URL || !SB_KEY || !NEON_CONN || !NEON_HOST){
+    return res.status(500).json({ error: "env belum lengkap (SUPA_URL/SUPA_SERVICE_KEY/NEON_OWNER_URL/NEON_HOST)" });
+  }
+  try {
+    const out = { ts: new Date().toISOString(), action: url.searchParams.get("action") || "sync" };
+    if (out.action === "setup"){
+      out.setup = await setupReadonly();
+    } else {
+      const t0 = Date.now();
+      out.buku_besar = await syncBukuBesar();
+      out.tables = {};
+      for (const t of FULL_TABLES){
+        try {
+          const rows = await supaFetchAll(t, null, null);
+          await neonSql("DELETE FROM " + qi(t));
+          const n = await neonInsert(t, rows, false);
+          const cN = await neonSql("select count(*)::bigint as n from " + qi(t));
+          out.tables[t] = { supa: rows.length, neon: Number(cN[0].n), inserted: n, ok: Number(cN[0].n) === rows.length };
+        } catch(e){
+          out.tables[t] = { error: String(e && e.message || e).slice(0, 150) };
+        }
+      }
+      out.durasi_ms = Date.now() - t0;
+    }
+    res.status(200).json(out);
+  } catch(e){
+    res.status(500).json({ error: String(e && e.message || e).slice(0, 300) });
+  }
+};
+module.exports.config = { maxDuration: 60 };
