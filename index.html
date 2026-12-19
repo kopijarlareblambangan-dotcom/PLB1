@@ -338,6 +338,11 @@ input:disabled,select:disabled{opacity:.65;cursor:not-allowed}
 .modal-close:hover{background:rgba(255,255,255,.28);transform:rotate(90deg)}
 .modal-body{padding:24px}
 .modal-footer{padding:16px 24px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px}
+/* V3.98: Peringatan imputan ganda — banner merah tebal + tanda seru */
+.dup-banner{background:#dc2626;color:#fff;font-weight:800;font-size:16px;letter-spacing:.5px;text-align:center;padding:12px 16px;border-radius:12px;display:flex;align-items:center;justify-content:center;gap:10px}
+.dup-banner .dup-ic{font-size:22px;line-height:1}
+.dup-detail{background:color-mix(in srgb,#dc2626 8%,var(--card));border:1px solid color-mix(in srgb,#dc2626 35%,var(--border));border-radius:10px;padding:10px 14px;font-size:13px;line-height:1.7;margin:12px 0;word-break:break-word}
+.dup-ask{font-weight:800;font-size:14px;color:#dc2626;margin:12px 0 2px}
 
 /* ============================ Toast ============================ */
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:2000;display:flex;flex-direction:column;gap:10px;align-items:center;width:max-content;max-width:calc(100vw - 32px)}
@@ -1074,6 +1079,21 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:v
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
         <button class="btn btn-primary" onclick="isiFormDariBB()">Isi Form Laporan</button>
         <button class="btn btn-ghost" onclick="tutupHitungBB()">Tutup</button>
+      </div>
+    </div>
+  </div>
+</div>
+<!-- Modal Peringatan Imputan Ganda (V3.98) -->
+<div class="modal-overlay" id="dupModal">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-header"><h3>Peringatan Buku Besar</h3><button class="modal-close" id="dupClose">&times;</button></div>
+    <div class="modal-body">
+      <div class="dup-banner"><span class="dup-ic">❗</span> IMPUTAN GANDA</div>
+      <div class="dup-detail" id="dupDetail"></div>
+      <p class="dup-ask">❗ Apakah tetap simpan?</p>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap">
+        <button class="btn btn-del" id="dupNo">Batal — Jangan Simpan</button>
+        <button class="btn btn-ghost" id="dupOk">Ya, Tetap Simpan</button>
       </div>
     </div>
   </div>
@@ -2666,6 +2686,21 @@ function pageInput(){
   </section>`;
 }
 
+/* ---------- Dialog peringatan imputan ganda (V3.98) ---------- */
+function dupAsk(detailHtml){
+  return new Promise(function(resolve){
+    const ov=document.getElementById("dupModal");
+    document.getElementById("dupDetail").innerHTML=detailHtml;
+    ov.classList.add("show");
+    let done=false;
+    const finish=function(v){ if(done) return; done=true; ov.classList.remove("show"); resolve(v); };
+    document.getElementById("dupOk").onclick=function(){ finish(true); };
+    document.getElementById("dupNo").onclick=function(){ finish(false); };
+    document.getElementById("dupClose").onclick=function(){ finish(false); };
+    ov.onclick=function(e){ if(e.target===ov) finish(false); };
+  });
+}
+
 /* ---------- Form submission ---------- */
 async function submitBukuBesar(e){
   e.preventDefault();
@@ -2695,20 +2730,20 @@ async function submitBukuBesar(e){
     _norm(b.uraian)===_norm(data.uraian) && (b.kp||"")===(data.kp||"") &&
     _norm(b.sub)===_norm(data.sub||"") &&
     (Number(b.debet)||0)===debet && (Number(b.kredit)||0)===kredit);
+  const _detail = "<b>"+fmtTgl(data.tanggal)+"</b> · <b>"+fmtIDR(debet||kredit)+"</b>"+(debet?" (D)":(kredit?" (K)":""))+
+    "<br>KP: "+data.kp+(data.sub?"."+data.sub:"")+" — "+escapeHtml(data.akun)+
+    "<br>NB: "+escapeHtml(data.no_bukti)+" · KU "+escapeHtml(data.ku)+" / KB "+data.kb+
+    "<br>Uraian: "+escapeHtml(data.uraian);
   if (_exact){
-    toast("Transaksi SAMA PERSIS sudah ada — kemungkinan input ganda, cek ulang.", "warning");
-    if (!confirm("⚠️ PERINGATAN: Transaksi SAMA PERSIS sudah tersimpan:\n\n"+
-      fmtTgl(data.tanggal)+" · "+data.kp+(data.sub?"."+data.sub:"")+" · "+
-      fmtIDR(debet||kredit)+(debet?" (D)":(kredit?" (K)":""))+"\n"+
-      "NB: "+data.no_bukti+" · "+data.uraian+
-      "\n\nKemungkinan input ganda (double-input). Simpan JUGA transaksi ini?")) return;
+    toast("❗ IMPUTAN GANDA — transaksi sama persis sudah ada di "+fmtTgl(data.tanggal)+".", "error");
+    const _go = await dupAsk("<b style='color:#dc2626'>Transaksi SAMA PERSIS sudah tersimpan:</b><br>"+_detail);
+    if (!_go) return;
   } else {
     const _sim = _rows.find(b => (b.tanggal||"")===(data.tanggal||"") && (Number(b.debet)||0)===debet && (Number(b.kredit)||0)===kredit && _norm(b.uraian)===_norm(data.uraian));
     if (_sim){
-      toast("Transaksi serupa sudah ada di tanggal yang sama — cek apakah duplikat.", "warning");
-      if (!confirm("Transaksi serupa (tgl + nominal + uraian sama, field lain mungkin beda) sudah ada:\n"+
-        fmtTgl(data.tanggal)+" · "+fmtIDR(debet||kredit)+" — "+data.uraian+
-        "\n\nSimpan juga transaksi ini?")) return;
+      toast("❗ IMPUTAN GANDA (serupa) — transaksi mirip sudah ada di "+fmtTgl(data.tanggal)+".", "error");
+      const _go = await dupAsk("<b style='color:#dc2626'>Transaksi SERUPA sudah ada</b> (tgl + nominal + uraian sama, field lain mungkin beda):<br>"+_detail);
+      if (!_go) return;
     }
   }
   await saveRecord("buku_besar", data, "Buku Besar");
