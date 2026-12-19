@@ -9321,13 +9321,40 @@ async function syncFromSupabase(forceRefresh=false){
   const fetchBb = async () => {
     const mem = liveBukuBesar;
     if (mem && mem.length > 0) {
-      if (!forceRefresh) { cacheHits++; return mem; }
-      if (!bbNeedsRefresh) {
-        try {
-          const { count, error } = await sb.from("buku_besar").select("*", { count: "exact", head: true });
-          if (!error && count != null && Number(count) === mem.length) { cacheHits++; return mem; }
-        } catch(e) {}
-      }
+      // V3.99: hemat egress — count-check HEAD (~200 byte) + INCREMENTAL fetch.
+      // Akar masalah egress 19%/hari: insert via saveRecord tidak update memory ->
+      // count mismatch -> full fetch ~5 MB SETIAP simpan transaksi.
+      // Sekarang: count==len -> pakai memory; count>len -> fetch hanya id>maxId (baris baru);
+      // count<len (ada penghapusan) / bbNeedsRefresh -> full fetch (correctness).
+      try {
+        const { count, error } = await sb.from("buku_besar").select("*", { count: "exact", head: true });
+        if (!error && count != null) {
+          const totNow = Number(count);
+          if (totNow === mem.length && !bbNeedsRefresh) { cacheHits++; return mem; }
+          if (totNow > mem.length && !bbNeedsRefresh) {
+            let maxId = 0;
+            for (const r of mem) { const v = Number(r.id) || 0; if (v > maxId) maxId = v; }
+            const rows = []; const IPAGE = 1000; let ifrom = 0; let incErr = false;
+            while (true) {
+              const { data, error: e2 } = await sb.from("buku_besar").select("*").gt("id", maxId).order("id", { ascending: true }).range(ifrom, ifrom + IPAGE - 1);
+              if (e2) { incErr = true; break; }
+              if (!data || !data.length) break;
+              rows.push(...data);
+              if (data.length < IPAGE) break;
+              ifrom += IPAGE;
+            }
+            if (!incErr) {
+              const merged = mem.concat(rows.map(b => ({
+                id:b.id, ku:b.ku||"104", kb:b.kb||"", tanggal:b.tanggal,
+                no_bukti:b.no_bukti||"", uraian:b.uraian||"",
+                kp:b.kp||"", sub:b.sub||"", akun:b.akun||"",
+                debet:Number(b.debet)||0, kredit:Number(b.kredit)||0
+              })));
+              if (merged.length === totNow) { bbNeedsRefresh = false; fetchMisses++; return merged; }
+            }
+          }
+        }
+      } catch(e) {}
     }
     const all = []; const PAGE = 1000; let from = 0;
     while (true) {
@@ -10461,12 +10488,12 @@ function belanjaPOSClear(){ _belanjaPOS=[]; }
 function belanjaAdminKasir(){
   var prods=belanjaProduk(); var cart=belanjaPOSCart();
   var q=(_belanjaState.posQ||"").toLowerCase();
-  var pick=prods.filter(function(p){return (Number(p.stok)||0)>0 && (!q||String(p.nama).toLowerCase().indexOf(q)>=0);}).slice(0,12);
+  var pick=prods.filter(function(p){return (Number(p.stok)||0)>0 && (!q||String(p.nama).toLowerCase().indexOf(q)>=0);}).slice(0,30);
   function k(){ return cart.reduce(function(s,it){return s+it.subtotal;},0); }
   var h='<h2 style="margin:0 0 4px">Kasir / POS</h2><p style="color:var(--muted);margin:0 0 12px;font-size:13px">Penjualan langsung di counter (tunai/QR) — stok langsung berkurang & tersimpan sebagai transaksi tipe POS.</p>';
   h+='<div style="display:flex;gap:14px;flex-wrap:wrap"><div class="card" style="flex:1;min-width:280px;padding:12px"><h3 style="margin:0 0 8px">Pilih Produk</h3><input class="inp" style="width:100%;margin-bottom:10px" placeholder="Cari produk…" value="'+escapeHtml(_belanjaState.posQ||"")+'" oninput="_belanjaState.posQ=this.value" onkeydown="if(event.key===\'Enter\')renderPage(\'belanja\')">';
   if(!pick.length) h+='<p style="color:var(--muted);font-size:13px">Tidak ada produk (stok habis / tidak match).</p>';
-  else { h+='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px">'; pick.forEach(function(p){ h+='<button class="btn btn-ghost" style="text-align:left;padding:8px;font-size:12px;line-height:1.3" onclick="belanjaPOSAdd(\''+p.id+'\')"><b>'+escapeHtml(p.nama)+'</b><br><span style="color:var(--muted)">'+belanjaRp(belanjaHargaAkhir(p))+' · stok '+(Number(p.stok)||0)+'</span></button>'; }); h+='</div>'; }
+  else { h+='<div style="display:flex;flex-direction:column;gap:6px">'; pick.forEach(function(p){ h+='<button class="btn btn-ghost" style="display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 14px;font-size:13px" onclick="belanjaPOSAdd(\''+p.id+'\')"><span style="font-weight:700;font-size:13px">'+escapeHtml(p.nama)+'</span><span style="color:var(--muted);font-size:12px;white-space:nowrap">'+belanjaRp(belanjaHargaAkhir(p))+' · stok '+(Number(p.stok)||0)+'</span></button>'; }); h+='</div>'; }
   h+='</div><div class="card" style="flex:1;min-width:280px;padding:12px"><h3 style="margin:0 0 8px">Keranjang Kasir</h3>';
   if(!cart.length) h+='<p style="color:var(--muted);font-size:13px">Klik produk di kiri untuk menambah.</p>';
   else { h+='<table class="tbl" style="width:100%;font-size:12px"><thead><tr><th>Produk</th><th>Qty</th><th>Subtotal</th><th></th></tr></thead><tbody>'; cart.forEach(function(it,i){ h+='<tr><td>'+escapeHtml(it.nama)+'</td><td><button class="btn btn-ghost btn-sm" onclick="belanjaPOSQty('+i+',-1)">−</button> '+it.qty+' <button class="btn btn-ghost btn-sm" onclick="belanjaPOSQty('+i+',1)">+</button></td><td>'+belanjaRp(it.subtotal)+'</td><td><button class="btn btn-ghost btn-sm" onclick="belanjaPOSDel('+i+')">×</button></td></tr>'; }); h+='</tbody></table>'; h+='<div style="margin-top:8px;font-size:16px;font-weight:800;text-align:right">Total: '+belanjaRp(k())+'</div>'; h+='<label style="font-size:12px;font-weight:700;margin-top:10px;display:block">Bayar (Tunai)</label><input class="inp" id="posBayar" type="number" min="0" style="width:100%;margin-top:4px" oninput="belanjaPOSKemb()" placeholder="0"><div style="margin-top:6px;font-size:14px;font-weight:700;text-align:right" id="posKemb">Kembalian: Rp 0</div>'; h+='<div style="display:flex;gap:6px;margin-top:10px"><button class="btn btn-ghost" onclick="belanjaPOSClear();renderPage(\'belanja\')">Kosongkan</button><button class="btn btn-primary" style="flex:1" onclick="belanjaPOSSelesai()">Selesai & Cetak Struk</button></div>'; }
