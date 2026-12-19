@@ -1,5 +1,5 @@
 // Vercel serverless function: sinkron Supabase -> Neon (delta buku_besar + full refresh tabel kecil).
-// v1.2 (kolom numeric + redeploy snapshot env).
+// v1.3 (schema-drift auto add column).
 // Kredensial dari env vars Vercel (bukan di kode/client). Dipanggil Vercel Cron (vercel.json)
 // dgn Authorization: Bearer <SYNC_TOKEN>, atau manual: /api/sync?token=<SYNC_TOKEN>.
 // Opsional: /api/sync?token=..&action=setup -> buat/reset role read-only plb_read + return conn string.
@@ -180,10 +180,25 @@ module.exports = async (req, res) => {
       for (const t of FULL_TABLES){
         try {
           const rows = await supaFetchAll(t, null, null);
+          // v1.3: schema-drift — tambahkan kolom yang ada di Supabase tapi belum ada di Neon
+          const added = [];
+          if (rows.length){
+            const nC = await neonSql("select column_name from information_schema.columns where table_name=$1 and table_schema='public'", [t]);
+            const have = new Set(nC.map(r => r.column_name));
+            for (const c of Object.keys(rows[0])){
+              if (!have.has(c)){
+                const sample = rows.find(r => r[c] !== null && r[c] !== undefined);
+                const v = sample ? sample[c] : null;
+                const ty = (v === null) ? "text" : (typeof v === "number" ? "numeric" : (typeof v === "boolean" ? "boolean" : (typeof v === "object" ? "jsonb" : "text")));
+                await neonSql("ALTER TABLE public." + qi(t) + " ADD COLUMN IF NOT EXISTS " + qi(c) + " " + ty);
+                added.push(c + ":" + ty);
+              }
+            }
+          }
           await neonSql("DELETE FROM " + qi(t));
           const n = await neonInsert(t, rows, false);
           const cN = await neonSql("select count(*)::bigint as n from " + qi(t));
-          out.tables[t] = { supa: rows.length, neon: Number(cN[0].n), inserted: n, ok: Number(cN[0].n) === rows.length };
+          out.tables[t] = { supa: rows.length, neon: Number(cN[0].n), inserted: n, ok: Number(cN[0].n) === rows.length, added_cols: added };
         } catch(e){
           out.tables[t] = { error: String(e && e.message || e).slice(0, 150) };
         }
