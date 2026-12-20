@@ -867,9 +867,12 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:v
     </nav>
     <div class="user-box">
       <button class="btn btn-primary btn-sm" id="btnLogin" onclick="openLogin()">Masuk</button>
-      <div id="userMenu" class="hidden" style="display:flex;align-items:center;gap:8px">
-        <img id="userAvatar" alt="Foto profil" style="width:34px;height:34px;border-radius:50%;object-fit:cover;border:2px solid var(--accent);display:none" onerror="this.style.display='none'" onclick="nav('profil')" title="Lihat profil">
-        <span id="userInfo" style="font-size:13px"></span>
+      <div id="userMenu" class="hidden" style="display:flex;align-items:center;gap:10px">
+        <div style="display:flex;flex-direction:column;align-items:center;gap:3px;min-width:44px">
+          <img id="userAvatar" alt="Foto profil" style="width:40px;height:40px;border-radius:50%;object-fit:cover;border:2px solid var(--accent);display:none" onerror="this.style.display='none'" onclick="nav('profil')" title="Lihat profil">
+          <span id="userStatus" style="display:flex;flex-wrap:wrap;justify-content:center;gap:3px"></span>
+        </div>
+        <span id="userInfo" style="font-size:13px;line-height:1.25"></span>
         <button class="btn btn-ghost btn-sm" onclick="logout()">Keluar</button>
       </div>
     </div>
@@ -899,7 +902,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:v
       <button class="modal-close" onclick="closeLogin()">&times;</button>
     </div>
     <div class="modal-body">
-      <p id="loginHint" style="font-size:13px;color:var(--muted);margin-bottom:14px">Gunakan email &amp; kata sandi yang terdaftar. Akun demo tersedia di bawah untuk uji coba.</p>
+      <p id="loginHint" style="font-size:13px;color:var(--muted);margin-bottom:14px">Gunakan email &amp; kata sandi yang terdaftar untuk masuk ke akun Anda.</p>
       <div class="form-group" id="namaGroup" style="display:none">
         <label>Nama Lengkap</label>
         <input type="text" id="loginNama" placeholder="contoh: Jumadi">
@@ -957,8 +960,9 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:v
       </div>
       <div id="loginError" style="color:var(--danger);font-size:13px;margin-bottom:10px"></div>
       <button class="btn btn-primary" style="width:100%" id="loginBtn" onclick="login()">Masuk</button>
-      <div style="margin-top:12px;text-align:center;font-size:13px" id="toggleSignup">
-        Belum punya akun? <a href="#" onclick="toggleSignupMode(true);return false" style="font-weight:600">Daftar baru</a>
+      <div style="margin-top:14px" id="toggleSignup">
+        <button type="button" style="width:100%;padding:14px 16px;font-size:16px;font-weight:800;letter-spacing:.4px;background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;border:none;border-radius:10px;box-shadow:0 4px 14px rgba(22,163,74,.35);cursor:pointer" onclick="toggleSignupMode(true)">DAFTAR AKUN BARU</button>
+        <p style="text-align:center;font-size:13px;color:var(--muted);margin:8px 0 0">Belum punya akun? Daftar sekarang — gratis, cukup KTP &amp; foto.</p>
       </div>
       <div style="margin-top:8px;text-align:center;font-size:13px" id="lupaPassLink">
         <a href="#" onclick="openLupaSandi();return false" style="font-weight:600">Lupa kata sandi?</a>
@@ -1582,15 +1586,14 @@ function toggleSignupMode(signup){
   $("loginModalTitle").textContent = isSignup ? "Daftar Akun Baru" : "Masuk Portal Koperasi";
   $("loginHint").textContent = isSignup
     ? "Lengkapi nama, alamat, no. HP, dan foto. Peran default: Anggota (admin dapat menaikkan peran kemudian)."
-    : "Gunakan email & kata sandi yang terdaftar. Akun demo tersedia di bawah untuk uji coba.";
+    : "Gunakan email & kata sandi yang terdaftar untuk masuk ke akun Anda.";
   $("namaGroup").style.display = isSignup ? "" : "none";
   $("signupFields").style.display = isSignup ? "" : "none";
   $("loginBtn").textContent = isSignup ? "Daftar" : "Masuk";
   $("loginBtn").setAttribute("onclick", isSignup ? "signup()" : "login()");
   $("toggleSignup").innerHTML = isSignup
-    ? 'Sudah punya akun? <a href="#" onclick="toggleSignupMode(false);return false" style="font-weight:600">Masuk</a>'
-    : 'Belum punya akun? <a href="#" onclick="toggleSignupMode(true);return false" style="font-weight:600">Daftar baru</a>';
-  const db=$("demoBox"); if(db) db.style.display = isSignup ? "none" : "";
+    ? 'Sudah punya akun? <a href="#" onclick="toggleSignupMode(false);return false" style="font-weight:700;font-size:14px">Masuk di sini</a>'
+    : '<button type="button" style="width:100%;padding:14px 16px;font-size:16px;font-weight:800;letter-spacing:.4px;background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;border:none;border-radius:10px;box-shadow:0 4px 14px rgba(22,163,74,.35);cursor:pointer" onclick="toggleSignupMode(true)">DAFTAR AKUN BARU</button><p style="text-align:center;font-size:13px;color:var(--muted);margin:8px 0 0">Belum punya akun? Daftar sekarang — gratis, cukup KTP &amp; foto.</p>';
   const lp = $("lupaPassLink"); if (lp) lp.style.display = isSignup ? "none" : "";
   $("loginError").textContent = "";
   if (!isSignup){ signupFotoData = null; signupSigData = null; const pv = $("loginFotoPreview"); if (pv){ pv.style.display="none"; pv.src=""; } const fi = $("loginFoto"); if (fi) fi.value=""; const sp = $("loginSigPreview"); if (sp){ sp.style.display="none"; sp.src=""; } }
@@ -1759,7 +1762,8 @@ function updateUserUI(){
   $("userMenu").classList.toggle("hidden", !currentUser);
   if (currentUser){
     const roleLabel = roleLabelOf(currentUser.role);
-    $("userInfo").innerHTML = `${escapeHtml(currentUser.nama)} <span class="badge badge-${currentUser.role}">${roleLabel}</span>` + (!IS_LIVE ? '<span class="tag-demo">DEMO</span>' : '');
+    $("userInfo").innerHTML = escapeHtml(currentUser.nama);
+    const _st = $("userStatus"); if (_st) _st.innerHTML = `<span class="badge badge-${currentUser.role}">${roleLabel}</span>` + (!IS_LIVE ? '<span class="tag-demo">DEMO</span>' : '');
     const _av = $("userAvatar");
     if (_av){ const _f = currentUser.foto || ""; if (_f){ _av.src = _f; _av.style.display = ""; } else { _av.style.display = "none"; } }
   }
