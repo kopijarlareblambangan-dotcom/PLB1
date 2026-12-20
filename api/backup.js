@@ -44,6 +44,9 @@ module.exports = async (req, res) => {
     const gz = zlib.gzipSync(Buffer.from(raw, "utf-8"), { level: 9 });
 
     // 3. push ke GitHub backups/ (Git Data API)
+    const ts = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+    const fname = `db_backup_${ts}.json.gz`;
+    const KEEP = Math.min(60, Math.max(1, parseInt(url.searchParams.get("keep") || "14", 10) || 14));
     let ghCommit = null;
     if (GH_TOKEN) {
       const gh = (method, path, body) => fetch("https://api.github.com" + path, {
@@ -51,21 +54,19 @@ module.exports = async (req, res) => {
         headers: { Authorization: "Bearer " + GH_TOKEN, Accept: "application/vnd.github+json",
                    "Content-Type": "application/json", "User-Agent": "plb1-backup" }
       }).then(async r => ({ status: r.status, json: r.ok ? await r.json() : null }));
-      const ts = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
-      const fname = `db_backup_${ts}.json.gz.b64`;
+      const ghFname = fname + ".b64";
       const b64 = gz.toString("base64");
       const blob = await gh("POST", `/repos/${REPO}/git/blobs`, { content: b64, encoding: "base64" });
       if (blob.status >= 300) throw new Error("blob gagal " + blob.status);
       const ref = await gh("GET", `/repos/${REPO}/git/ref/heads/main`);
       const base = await gh("GET", `/repos/${REPO}/git/commits/${ref.json.object.sha}`);
       // ROTASI: simpan maksimal KEEP arsip terbaru di backups/, sisanya dihapus dari tree (sha:null)
-      const KEEP = Math.min(60, Math.max(1, parseInt(url.searchParams.get("keep") || "14", 10) || 14));
       let rotasi = 0;
-      const treeEntries = [{ path: `backups/${fname}`, mode: "100644", type: "blob", sha: blob.json.sha }];
+      const treeEntries = [{ path: `backups/${ghFname}`, mode: "100644", type: "blob", sha: blob.json.sha }];
       try {
         const dir = await gh("GET", `/repos/${REPO}/contents/backups`);
         if (dir.status === 200 && Array.isArray(dir.json)) {
-          const olds = dir.json.map(f => f.name).filter(n => n !== fname).sort();
+          const olds = dir.json.map(f => f.name).filter(n => n !== ghFname).sort();
           const hapus = olds.slice(0, Math.max(0, olds.length - (KEEP - 1)));
           for (const n of hapus) treeEntries.push({ path: `backups/${n}`, mode: "100644", type: "blob", sha: null });
           rotasi = hapus.length;
@@ -78,7 +79,7 @@ module.exports = async (req, res) => {
           tree: tree.json.sha, parents: [ref.json.object.sha] });
       const up = await gh("PATCH", `/repos/${REPO}/git/refs/heads/main`, { sha: cm.json.sha });
       ghCommit = { sha: (cm.json.sha || "").slice(0, 7), http: up.status,
-                  file: `backups/${fname}`, rotasi: rotasi, keep: KEEP };
+                  file: `backups/${ghFname}`, rotasi: rotasi, keep: KEEP };
     }
 
     // 4. upload ke Supabase Storage bucket db-backups (lapisan kedua, gratis) + rotasi keep-14
