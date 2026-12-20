@@ -52,20 +52,33 @@ module.exports = async (req, res) => {
                    "Content-Type": "application/json", "User-Agent": "plb1-backup" }
       }).then(async r => ({ status: r.status, json: r.ok ? await r.json() : null }));
       const ts = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+      const fname = `db_backup_${ts}.json.gz.b64`;
       const b64 = gz.toString("base64");
       const blob = await gh("POST", `/repos/${REPO}/git/blobs`, { content: b64, encoding: "base64" });
       if (blob.status >= 300) throw new Error("blob gagal " + blob.status);
       const ref = await gh("GET", `/repos/${REPO}/git/ref/heads/main`);
       const base = await gh("GET", `/repos/${REPO}/git/commits/${ref.json.object.sha}`);
+      // ROTASI: simpan maksimal KEEP arsip terbaru di backups/, sisanya dihapus dari tree (sha:null)
+      const KEEP = Math.min(60, Math.max(1, parseInt(url.searchParams.get("keep") || "14", 10) || 14));
+      let rotasi = 0;
+      const treeEntries = [{ path: `backups/${fname}`, mode: "100644", type: "blob", sha: blob.json.sha }];
+      try {
+        const dir = await gh("GET", `/repos/${REPO}/contents/backups`);
+        if (dir.status === 200 && Array.isArray(dir.json)) {
+          const olds = dir.json.map(f => f.name).filter(n => n !== fname).sort();
+          const hapus = olds.slice(0, Math.max(0, olds.length - (KEEP - 1)));
+          for (const n of hapus) treeEntries.push({ path: `backups/${n}`, mode: "100644", type: "blob", sha: null });
+          rotasi = hapus.length;
+        }
+      } catch(e) { /* rotasi gagal -> bukan fatal, backup tetap tersimpan */ }
       const tree = await gh("POST", `/repos/${REPO}/git/trees`,
-        { base_tree: base.json.tree.sha, tree: [{ path: `backups/db_backup_${ts}.json.gz.b64`,
-            mode: "100644", type: "blob", sha: blob.json.sha }] });
+        { base_tree: base.json.tree.sha, tree: treeEntries });
       const cm = await gh("POST", `/repos/${REPO}/git/commits`,
         { message: `backup(auto): ${total} baris, ${TABLES.length} tabel, ${Math.round(gz.length/1024)}KB`,
           tree: tree.json.sha, parents: [ref.json.object.sha] });
       const up = await gh("PATCH", `/repos/${REPO}/git/refs/heads/main`, { sha: cm.json.sha });
       ghCommit = { sha: (cm.json.sha || "").slice(0, 7), http: up.status,
-                  file: `backups/db_backup_${ts}.json.gz.b64` };
+                  file: `backups/${fname}`, rotasi: rotasi, keep: KEEP };
     }
 
     return res.status(200).json({
