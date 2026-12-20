@@ -14,7 +14,7 @@ const TABLES = ["anggota","belanja_orders","belanja_produk","chat_messages","keg
   "simpanan_wajib_bulanan","tabungan_pencairan","tabungan_rekening","tabungan_setoran",
   "buku_besar"];
 
-export default async function handler(req, res) {
+module.exports = async (req, res) => {
   const url = new URL(req.url);
   const tok = url.searchParams.get("token") || (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
   if (!SYNC_TOKEN || tok !== SYNC_TOKEN) return res.status(401).json({ ok: false, error: "unauthorized" });
@@ -39,7 +39,7 @@ export default async function handler(req, res) {
     }
 
     // 2. gzip (pakai pako-lite inline: gunakan gzip dari zlib? Node18 punya zlib global)
-    const zlib = await import("node:zlib");
+    const zlib = require("node:zlib");
     const raw = JSON.stringify(out);
     const gz = zlib.gzipSync(Buffer.from(raw, "utf-8"), { level: 9 });
 
@@ -77,3 +77,4 @@ export default async function handler(req, res) {
     return res.status(500).json({ ok: false, error: String(e && e.message || e), ms: Date.now() - t0 });
   }
 }
+module.exports.config = { maxDuration: 120 };
