@@ -1,6 +1,6 @@
 {
-  "name": "Koperasi PIJAR LARE BLAMBANGAN — Portal Koperasi Digital",
-  "short_name": "KPIJAR",
+  "name": "KOPILABA — Koperasi PIJAR LARE BLAMBANGAN",
+  "short_name": "KOPILABA",
   "description": "Portal digital Koperasi PIJAR LARE BLAMBANGAN (eks. KOPERLIN) Banyuwangi. Laporan keuangan, data anggota, pinjaman, tabungan, dan kegiatan koperasi.",
   "start_url": "./index.html?utm_source=pwa",
   "scope": "./",

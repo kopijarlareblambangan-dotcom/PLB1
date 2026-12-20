@@ -3,14 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Koperasi PIJAR LARE BLAMBANGAN — Portal Koperasi Digital</title>
-<meta name="description" content="Portal digital Koperasi PIJAR LARE BLAMBANGAN (eks. KOPERLIN) Banyuwangi. Laporan keuangan, data anggota, pinjaman, dan kegiatan koperasi.">
+<title>KOPILABA — Koperasi PIJAR LARE BLAMBANGAN</title>
+<meta name="description" content="Portal digital Koperasi PIJAR LARE BLAMBANGAN (eks. KOPERLIN) Banyuwangi. Laporan keuangan, data anggota, pinjaman, tabungan, dan kegiatan koperasi.">
 <meta name="theme-color" content="#172554">
 <!-- PWA -->
 <link rel="manifest" href="manifest.json">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="KPIJAR">
+<meta name="apple-mobile-web-app-title" content="KOPILABA">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -9746,7 +9746,7 @@ async function waRegister(){
   try {
     const cred = await navigator.credentials.create({ publicKey: {
       challenge: crypto.getRandomValues(new Uint8Array(32)),
-      rp: { name: "KOILABA", id: location.hostname },
+      rp: { name: "KOPILABA", id: location.hostname },
       user: { id: crypto.getRandomValues(new Uint8Array(16)),
               name: (currentUser && currentUser.email) || "anggota-plb",
               displayName: (currentUser && currentUser.nama) || "Anggota Koperasi" },
