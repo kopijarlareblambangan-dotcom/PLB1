@@ -868,11 +868,11 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:v
     <div class="user-box">
       <button class="btn btn-primary btn-sm" id="btnLogin" onclick="openLogin()">Masuk</button>
       <div id="userMenu" class="hidden" style="display:flex;align-items:center;gap:10px">
-        <div style="display:flex;flex-direction:column;align-items:center;gap:3px;min-width:44px">
-          <img id="userAvatar" alt="Foto profil" style="width:40px;height:40px;border-radius:50%;object-fit:cover;border:2px solid var(--accent);display:none" onerror="this.style.display='none'" onclick="nav('profil')" title="Lihat profil">
-          <span id="userStatus" style="display:flex;flex-wrap:wrap;justify-content:center;gap:3px"></span>
+        <img id="userAvatar" alt="Foto profil" style="width:38px;height:38px;border-radius:50%;object-fit:cover;border:2px solid var(--accent);display:none" onerror="this.style.display='none'" onclick="nav('profil')" title="Lihat profil">
+        <div style="display:flex;flex-direction:column;align-items:flex-start;gap:2px">
+          <span id="userInfo" style="font-size:13px;line-height:1.2"></span>
+          <span id="userStatus" style="display:flex;flex-wrap:wrap;gap:3px"></span>
         </div>
-        <span id="userInfo" style="font-size:13px;line-height:1.25"></span>
         <button class="btn btn-ghost btn-sm" onclick="logout()">Keluar</button>
       </div>
     </div>
@@ -960,9 +960,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:v
       </div>
       <div id="loginError" style="color:var(--danger);font-size:13px;margin-bottom:10px"></div>
       <button class="btn btn-primary" style="width:100%" id="loginBtn" onclick="login()">Masuk</button>
-      <div style="margin-top:14px" id="toggleSignup">
-        <button type="button" style="width:100%;padding:14px 16px;font-size:16px;font-weight:800;letter-spacing:.4px;background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;border:none;border-radius:10px;box-shadow:0 4px 14px rgba(22,163,74,.35);cursor:pointer" onclick="toggleSignupMode(true)">DAFTAR AKUN BARU</button>
-        <p style="text-align:center;font-size:13px;color:var(--muted);margin:8px 0 0">Belum punya akun? Daftar sekarang — gratis, cukup KTP &amp; foto.</p>
+      <div style="margin-top:12px;text-align:center;font-size:13px" id="toggleSignup">
+        Belum punya akun? <a href="#" onclick="toggleSignupMode(true);return false" style="font-weight:600">Daftar baru</a>
       </div>
       <div style="margin-top:8px;text-align:center;font-size:13px" id="lupaPassLink">
         <a href="#" onclick="openLupaSandi();return false" style="font-weight:600">Lupa kata sandi?</a>
@@ -1592,8 +1591,8 @@ function toggleSignupMode(signup){
   $("loginBtn").textContent = isSignup ? "Daftar" : "Masuk";
   $("loginBtn").setAttribute("onclick", isSignup ? "signup()" : "login()");
   $("toggleSignup").innerHTML = isSignup
-    ? 'Sudah punya akun? <a href="#" onclick="toggleSignupMode(false);return false" style="font-weight:700;font-size:14px">Masuk di sini</a>'
-    : '<button type="button" style="width:100%;padding:14px 16px;font-size:16px;font-weight:800;letter-spacing:.4px;background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;border:none;border-radius:10px;box-shadow:0 4px 14px rgba(22,163,74,.35);cursor:pointer" onclick="toggleSignupMode(true)">DAFTAR AKUN BARU</button><p style="text-align:center;font-size:13px;color:var(--muted);margin:8px 0 0">Belum punya akun? Daftar sekarang — gratis, cukup KTP &amp; foto.</p>';
+    ? 'Sudah punya akun? <a href="#" onclick="toggleSignupMode(false);return false" style="font-weight:600">Masuk</a>'
+    : 'Belum punya akun? <a href="#" onclick="toggleSignupMode(true);return false" style="font-weight:600">Daftar baru</a>';
   const lp = $("lupaPassLink"); if (lp) lp.style.display = isSignup ? "none" : "";
   $("loginError").textContent = "";
   if (!isSignup){ signupFotoData = null; signupSigData = null; const pv = $("loginFotoPreview"); if (pv){ pv.style.display="none"; pv.src=""; } const fi = $("loginFoto"); if (fi) fi.value=""; const sp = $("loginSigPreview"); if (sp){ sp.style.display="none"; sp.src=""; } }
@@ -2274,7 +2273,7 @@ function pageAnggota(){
           <div class="stat-card"><div class="stat-icon green"></div><div><div class="val">${fmtIDR(totalPokok)}</div><div class="lbl">Total Simpanan Pokok</div></div></div>
           <div class="stat-card"><div class="stat-icon yellow"></div><div><div class="val">${fmtIDR(totalWajib)}</div><div class="lbl">Total Simpanan Wajib</div></div></div>
         </div>
-        ${canManage ? `<div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-success btn-sm" onclick="addAnggota()">+ Tambah Anggota</button>${isAdmin()?piiToggleBtn('No. HP'):''}</div>` : ""}
+        ${canManage ? `<div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn btn-success btn-sm" onclick="addAnggota()">+ Tambah Anggota</button>${isAdmin()?piiToggleBtn('No. HP'):''}${isAdmin()?`<span style="flex:1"></span><button class="btn btn-blue btn-sm" onclick="exportAnggota('xlsx')">⬇ Export Excel</button><button class="btn btn-danger btn-sm" onclick="exportAnggota('pdf')">⬇ Export PDF (dgn TTD)</button>`:''}</div>` : ""}
         <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn btn-ghost btn-sm" onclick="anggotaDetail=!anggotaDetail;renderPage('anggota')">${anggotaDetail?'Sembunyikan Detail':'Tampilkan Detail'}</button><span style="font-size:12px;color:var(--muted)">${anggotaDetail?'Semua kolom':'Foto · Nama · ID · Jabatan'}</span></div>
         <button class="btn btn-primary btn-sm" id="btnAgg" onclick="lazyShow('btnAgg','boxAgg',window._aggDaftar)">Tampilkan Daftar Anggota</button>
         <div id="boxAgg" style="margin-top:10px"></div>
@@ -9290,8 +9289,8 @@ function sbCacheAgeSec(){try{let mn=Infinity;Object.keys(localStorage).filter(k=
    BB first-load di-race: Neon (0 egress Supabase) vs budget 3.5s -> fallback Supabase.
    NEON_READ_URL diisi patch_neon_client.py dari scripts/.neon_read_env (role read-only
    plb_read, hanya SELECT buku_besar). Placeholder/kosong/gagal = disabled, aman. */
-const NEON_HOST = "ep-soft-union-bi71ygoj-pooler.c-5.ap-southeast-1.aws.neon.tech";
-const NEON_READ_URL = "postgresql://plb_read:d6ec05bd3820542mf62Ax9!@ep-soft-union-bi71ygoj-pooler.c-5.ap-southeast-1.aws.neon.tech/neondb?sslmode=require";
+const NEON_HOST = "ep-young-river-bidjnwzn-pooler.c-5.ap-southeast-1.aws.neon.tech";
+const NEON_READ_URL = "postgresql://plb_read:ad79793c9a6xa28s8ycAx9!@ep-young-river-bidjnwzn-pooler.c-5.ap-southeast-1.aws.neon.tech/neondb?sslmode=require";
 /* V3.101: trigger token — HANYA bisa memicu sync delta BB di /api/sync (tanpa akses data).
    Dipanggil fire-and-forget setelah penyimpanan (throttle 10 menit) supaya Neon
    segar sepanjang hari, bukan cuma lewat cron 05:00 WIB. */
@@ -9641,9 +9640,271 @@ window.addEventListener("DOMContentLoaded", () => {
         currentUser = profToUser(prof, { id: data.session.user.id, email: data.session.user.email });
         updateUserUI();
         nav("beranda");
+        _appLockGate();
       }
     });
   }
+
+  /* ===== V3.103: Export Anggota (Excel/PDF + Tanda Tangan) + Kunci PIN/Pola (HP) + Idle-logout 1 jam ===== */
+  const IS_MOBILE_DEVICE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+    (window.matchMedia && matchMedia("(pointer:coarse)").matches && window.innerWidth < 820);
+  const _expToday = function(){ return new Date().toISOString().slice(0,10); };
+  function _loadScript(src){
+    return new Promise(function(res, rej){
+      const s = document.createElement("script");
+      s.src = src; s.onload = res;
+      s.onerror = function(){ rej(new Error("Gagal memuat " + src)); };
+      document.head.appendChild(s);
+    });
+  }
+
+  /* ---------- Export Data Anggota (admin) ---------- */
+  async function exportAnggota(fmt){
+    if (!isAdmin()){ toast("Export hanya untuk admin.", "error"); return; }
+    const rows = anggotaRows();
+    if (!rows.length){ toast("Tidak ada data anggota untuk diekspor.", "error"); return; }
+    toast("Menyiapkan export " + rows.length + " anggota...", "info");
+    const ttMap = {};
+    try {
+      const { data, error } = await sb.from("profiles").select("anggota_id,tanda_tangan");
+      if (!error) (data || []).forEach(function(p){
+        if (p.anggota_id && p.tanda_tangan) ttMap[p.anggota_id] = p.tanda_tangan;
+      });
+    } catch(e){ console.warn("Tanda tangan tidak tersedia:", e && e.message); }
+    const HEAD = ["No","ID","Nama","Jabatan","Unit","Alamat","No. HP","Sim. Pokok","Sim. Wajib","Status","Tanda Tangan"];
+    const rowOf = function(a, i){
+      return [i + 1, a.id, a.nama, a.jabatan || "", a.unit || "", a.alamat || "-", showHP(a.no_hp),
+        a.simpanan_pokok || 0, a.simpanan_wajib || 0, a.status || "Aktif", ""];
+    };
+    if (fmt === "xlsx"){
+      try {
+        if (!window.XLSX) await _loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js");
+        const aoa = [HEAD.slice(0, 10)]; // Excel: kolom Tanda Tangan dibiarkan kosong utk ttd basah
+        rows.forEach(function(a, i){ aoa.push(rowOf(a, i)); });
+        const ws = XLSX.utils.aoa_to_sheet(aoa);
+        ws["!cols"] = [{wch:5},{wch:11},{wch:28},{wch:16},{wch:14},{wch:34},{wch:15},{wch:13},{wch:13},{wch:10},{wch:22}];
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "Data Anggota");
+        XLSX.writeFile(wb, "Data_Anggota_" + _expToday() + ".xlsx");
+        toast("Export Excel selesai (" + rows.length + " baris).", "success");
+      } catch(e){ toast("Export Excel gagal: " + e.message, "error"); }
+      return;
+    }
+    if (fmt === "pdf"){
+      try {
+        if (!window.jspdf) await _loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
+        if (!window.jspdf || !window.jspdf.jsPDF) throw new Error("jsPDF tidak termuat");
+        if (!window._atLoaded) await _loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
+        window._atLoaded = true;
+        const doc = new window.jspdf.jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+        doc.setFontSize(14);
+        doc.text("Data Anggota Koperasi", 14, 14);
+        doc.setFontSize(10); doc.setTextColor(110);
+        doc.text("Dicetak: " + new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" }) + "  •  " + rows.length + " anggota", 14, 20);
+        doc.setTextColor(0);
+        doc.autoTable({
+          startY: 24,
+          head: [HEAD],
+          body: rows.map(function(a, i){ return rowOf(a, i); }),
+          styles: { fontSize: 8, cellPadding: 2 },
+          headStyles: { fillColor: [30,58,138], textColor: 255, fontStyle: "bold" },
+          alternateRowStyles: { fillColor: [243,246,251] },
+          bodyStyles: { minCellHeight: 12 },
+          columnStyles: { 0: { cellWidth: 9 }, 1: { cellWidth: 20 }, 2: { cellWidth: 44 }, 3: { cellWidth: 28 },
+            4: { cellWidth: 26 }, 5: { cellWidth: 30 }, 6: { cellWidth: 24 }, 7: { cellWidth: 24, halign: "right" },
+            8: { cellWidth: 24, halign: "right" }, 9: { cellWidth: 18 }, 10: { cellWidth: 38 } },
+          didDrawCell: function(d){
+            if (d.section === "body" && d.column.index === 10){
+              const a = rows[d.row.index];
+              const sig = a && ttMap[a.id];
+              if (sig){ try { doc.addImage(sig, d.cell.x + 3, d.cell.y + 2, 30, 8); } catch(e){} }
+            }
+          }
+        });
+        doc.save("Data_Anggota_" + _expToday() + ".pdf");
+        const n = Object.keys(ttMap).length;
+        toast("Export PDF selesai (" + rows.length + " baris, " + n + " tanda tangan disisipkan).", "success");
+      } catch(e){ toast("Export PDF gagal: " + e.message, "error"); }
+      return;
+    }
+  }
+  window.exportAnggota = exportAnggota;
+
+  /* ---------- Kunci PIN/Pola (khusus HP) ---------- */
+  const LOCK_KEY = "plb_lock_v1";
+  const IDLE_LIMIT_MS = 60 * 60 * 1000; /* browser: maks 1 jam tanpa kegiatan */
+  let _lastActivity = Date.now();
+  let _lockMode = "verify"; /* verify | setup */
+  let _lockCb = null;
+  function lockStoreGet(){
+    try { return JSON.parse(localStorage.getItem(LOCK_KEY) || "{}") || {}; } catch(e){ return {}; }
+  }
+  function lockStoreSet(o){ try { localStorage.setItem(LOCK_KEY, JSON.stringify(o)); } catch(e){} }
+  function _sha256hex(s){
+    return crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))
+      .then(function(b){ return Array.from(new Uint8Array(b)).map(function(x){ return x.toString(16).padStart(2, "0"); }).join(""); });
+  }
+  ["pointerdown","keydown","touchstart"].forEach(function(ev){
+    document.addEventListener(ev, function(){ _lastActivity = Date.now(); }, { passive: true });
+  });
+  setInterval(function(){
+    if (!currentUser) return;
+    if (Date.now() - _lastActivity > IDLE_LIMIT_MS){
+      logout();
+      toast("Keluar otomatis: tidak ada aktivitas selama 1 jam.", "error");
+      _closeLockOverlay();
+    }
+  }, 30000);
+  document.addEventListener("visibilitychange", function(){
+    if (!document.hidden && IS_MOBILE_DEVICE && currentUser && lockStoreGet().h &&
+        Date.now() - _lastActivity > 2 * 60 * 1000){
+      _lockMode = "verify"; _openLockOverlay();
+    }
+  });
+
+  function _closeLockOverlay(){ const o = $("lockOverlay"); if (o) o.remove(); }
+  function _buildLockOverlay(){
+    if ($("lockOverlay")) return;
+    const d = document.createElement("div");
+    d.id = "lockOverlay";
+    d.innerHTML = '<style>' +
+      '#lockOverlay{position:fixed;inset:0;background:rgba(10,15,35,.72);backdrop-filter:blur(7px);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px}' +
+      '.lock-card{background:#fff;border-radius:16px;max-width:340px;width:100%;padding:22px 20px;box-shadow:0 18px 60px rgba(0,0,0,.4);text-align:center}' +
+      '.lock-title{font-weight:800;font-size:17px;margin-bottom:4px}' +
+      '.lock-sub{font-size:12px;color:#64748b;margin-bottom:12px}' +
+      '.lock-err{color:#dc2626;font-size:12px;min-height:16px;margin-bottom:6px}' +
+      '#lockPin{width:100%;box-sizing:border-box;padding:11px 12px;font-size:18px;letter-spacing:8px;text-align:center;border:1px solid #cbd5e1;border-radius:10px}' +
+      '.lock-btn{width:100%;margin-top:10px;padding:11px;border:none;border-radius:10px;background:#1e3a8a;color:#fff;font-weight:700;font-size:14px;cursor:pointer}' +
+      '.lock-or{color:#94a3b8;font-size:11px;margin:12px 0}' +
+      '#lockPattern{touch-action:none;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc;margin:0 auto;display:none}' +
+      '.lock-toggle{font-size:12px;margin-top:10px}.lock-toggle a{color:#2563eb;font-weight:600;text-decoration:none}' +
+      '.lock-note{font-size:11px;color:#94a3b8;margin-top:8px}' +
+      '</style>' +
+      '<div class="lock-card">' +
+        '<div class="lock-title" id="lockTitle">Verifikasi Keamanan</div>' +
+        '<div class="lock-sub" id="lockSub">Masukkan PIN atau gambar pola untuk melanjutkan</div>' +
+        '<div class="lock-err" id="lockErr"></div>' +
+        '<div id="lockPinWrap"><input id="lockPin" type="password" inputmode="numeric" maxlength="6" placeholder="PIN (6 angka)" autocomplete="off"><button class="lock-btn" id="lockPinBtn">Buka Kunci</button></div>' +
+        '<div class="lock-or">— atau —</div>' +
+        '<canvas id="lockPattern" width="252" height="252"></canvas>' +
+        '<div class="lock-toggle"><a href="#" id="lockModePin">Gunakan PIN</a> · <a href="#" id="lockModePat">Gunakan Pola</a></div>' +
+        '<div class="lock-note"><a href="#" id="lockSetupLink" style="color:#94a3b8">Atur PIN/pola baru</a></div>' +
+      '</div>';
+    document.body.appendChild(d);
+    _lockUi("pin");
+    $("lockPinBtn").onclick = async function(){
+      const v = ($("lockPin").value || "").trim();
+      if (!/^\d{6}$/.test(v)){ $("lockErr").textContent = "PIN harus 6 angka."; return; }
+      const h = "pin:" + await _sha256hex(v);
+      _lockCheck(h, v);
+    };
+    $("lockPin").addEventListener("keydown", function(e){ if (e.key === "Enter") $("lockPinBtn").click(); });
+    $("lockModePin").onclick = function(e){ e.preventDefault(); _lockUi("pin"); };
+    $("lockModePat").onclick = function(e){ e.preventDefault(); _lockUi("pattern"); };
+    $("lockSetupLink").onclick = function(e){ e.preventDefault(); _lockMode = "setup"; _lockUi("pin"); };
+    _initPattern();
+  }
+  function _lockUi(mode){
+    $("lockPinWrap").style.display = mode === "pin" ? "" : "none";
+    $("lockPattern").style.display = mode === "pattern" ? "" : "none";
+    $("lockErr").textContent = "";
+    const st = lockStoreGet();
+    if (_lockMode === "setup"){
+      $("lockTitle").textContent = "Atur Kunci Keamanan";
+      $("lockSub").textContent = "Buat PIN (6 angka) atau pola (min. 4 titik) untuk HP ini";
+      $("lockSetupLink").style.display = "none";
+    } else {
+      $("lockTitle").textContent = "Verifikasi Keamanan";
+      $("lockSub").textContent = "Masukkan PIN atau gambar pola untuk melanjutkan";
+      $("lockSetupLink").style.display = "";
+    }
+    if (mode === "pin") setTimeout(function(){ $("lockPin").focus(); }, 60);
+  }
+  async function _lockCheck(hash, raw){
+    const st = lockStoreGet();
+    if (_lockMode === "setup"){
+      if (st._p2 && st._p2 === hash){
+        delete st._p2;
+        st.h = hash; lockStoreSet(st);
+        _closeLockOverlay();
+        _lastActivity = Date.now();
+        toast("Kunci keamanan aktif untuk HP ini.", "success");
+        if (_lockCb){ const cb = _lockCb; _lockCb = null; cb(); }
+      } else {
+        st._p2 = hash; lockStoreSet(st);
+        $("lockErr").textContent = "Ulangi sekali lagi untuk konfirmasi...";
+      }
+      return;
+    }
+    if (st.h && st.h === hash){
+      _closeLockOverlay();
+      _lastActivity = Date.now();
+      if (_lockCb){ const cb = _lockCb; _lockCb = null; cb(); }
+    } else {
+      $("lockErr").textContent = "PIN/pola salah. Coba lagi.";
+    }
+  }
+  function _initPattern(){
+    const cv = $("lockPattern"), ctx = cv.getContext("2d");
+    const dots = [];
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++)
+      dots.push({ x: 52 + c * 74, y: 52 + r * 74, i: r * 3 + c });
+    let seq = [], drawing = false, pos = null;
+    function draw(){
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      dots.forEach(function(d){
+        ctx.beginPath(); ctx.arc(d.x, d.y, 13, 0, Math.PI * 2);
+        ctx.fillStyle = seq.indexOf(d.i) >= 0 ? "#1e3a8a" : "#cbd5e1"; ctx.fill();
+        if (seq.indexOf(d.i) >= 0){ ctx.beginPath(); ctx.arc(d.x, d.y, 6, 0, Math.PI * 2); ctx.fillStyle = "#facc15"; ctx.fill(); }
+      });
+      if (seq.length){
+        ctx.beginPath(); ctx.lineWidth = 4; ctx.strokeStyle = "#1e3a8a"; ctx.lineCap = "round";
+        ctx.moveTo(dots[seq[0]].x, dots[seq[0]].y);
+        for (let k = 1; k < seq.length; k++) ctx.lineTo(dots[seq[k]].x, dots[seq[k]].y);
+        if (pos) ctx.lineTo(pos.x, pos.y);
+        ctx.stroke();
+      }
+    }
+    function pick(pt){
+      for (const d of dots)
+        if (Math.hypot(pt.x - d.x, pt.y - d.y) < 26 && seq.indexOf(d.i) < 0) return d.i;
+      return -1;
+    }
+    function evPos(e){ const r = cv.getBoundingClientRect(); const t = e.touches ? e.touches[0] : e; return { x: t.clientX - r.left, y: t.clientY - r.top }; }
+    function start(e){ e.preventDefault(); drawing = true; seq = []; _lockUi._pat = null; pos = evPos(e); const i = pick(pos); if (i >= 0) seq.push(i); draw(); }
+    function move(e){ if (!drawing) return; e.preventDefault(); pos = evPos(e); const i = pick(pos); if (i >= 0) seq.push(i); draw(); }
+    function end(){
+      if (!drawing) return; drawing = false; pos = null;
+      if (seq.length >= 4){
+        const raw = seq.join("-");
+        _lockCheck("pat:" + raw, raw);
+      } else {
+        $("lockErr").textContent = "Pola minimal 4 titik.";
+        seq = []; draw();
+      }
+    }
+    cv.addEventListener("pointerdown", start); cv.addEventListener("pointermove", move);
+    cv.addEventListener("pointerup", end); cv.addEventListener("pointerleave", function(){ if (drawing) end(); });
+    draw();
+  }
+  function _openLockOverlay(){ _buildLockOverlay(); }
+  function _appLockGate(){
+    if (!IS_MOBILE_DEVICE || !currentUser) return;
+    if (lockStoreGet().h){
+      _lockMode = "verify";
+      _openLockOverlay();
+    } else {
+      setTimeout(function(){
+        if (!lockStoreGet().h && currentUser && confirm("Aktifkan kunci PIN/Pola untuk HP ini? (disarankan untuk keamanan)")){
+          _lockMode = "setup";
+          _openLockOverlay();
+        }
+      }, 1500);
+    }
+  }
+  window._appLockGate = _appLockGate;
+  window._closeLockOverlay = _closeLockOverlay;
+  window.exportAnggota = window.exportAnggota || exportAnggota;
 });
 </script>
 <script>
