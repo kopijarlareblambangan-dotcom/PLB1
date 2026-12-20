@@ -1,7 +1,7 @@
-// Vercel serverless function: BACKUP DATABASE (Supabase -> arsip gzip -> GitHub backups/).
+// Vercel serverless function: BACKUP DATABASE (Supabase -> arsip gzip -> GitHub backups/ + Supabase Storage).
 // Dipanggil Vercel Cron (vercel.json, 12:05 UTC harian) dgn Authorization: Bearer SYNC_TOKEN
 // atau manual: /api/backup?token=<SYNC_TOKEN>.
-// Rencana R2: jika env R2_* diisi, arsip juga diupload ke bucket (opsional, kredensial S3).
+// Target simpan: (1) GitHub backups/ (rotasi keep-14), (2) Supabase Storage bucket db-backups (gratis 1GB, rotasi keep-14).
 const SB_URL = process.env.SUPA_URL || "";
 const SB_KEY = process.env.SUPA_SERVICE_KEY || "";
 const SYNC_TOKEN = process.env.SYNC_TOKEN || "";
@@ -81,10 +81,43 @@ module.exports = async (req, res) => {
                   file: `backups/${fname}`, rotasi: rotasi, keep: KEEP };
     }
 
+    // 4. upload ke Supabase Storage bucket db-backups (lapisan kedua, gratis) + rotasi keep-14
+    let storage = null;
+    try {
+      const sh = { apikey: SB_KEY, Authorization: "Bearer " + SB_KEY };
+      // pastikan bucket ada (idempotent)
+      await fetch(`${SB_URL}/storage/v1/bucket`, { method: "POST",
+        headers: { ...sh, "Content-Type": "application/json" },
+        body: JSON.stringify({ id: "db-backups", name: "db-backups", public: false }) });
+      const up = await fetch(`${SB_URL}/storage/v1/object/db-backups/${fname}`, { method: "POST",
+        headers: { ...sh, "Content-Type": "application/gzip" }, body: gz });
+      if (!up.ok) throw new Error("storage upload HTTP " + up.status);
+      // rotasi: list arsip, hapus selain KEEP terbaru
+      let rotasiS = 0;
+      const ls = await fetch(`${SB_URL}/storage/v1/object/list/db-backups`, { method: "POST",
+        headers: { ...sh, "Content-Type": "application/json" },
+        body: JSON.stringify({ prefix: "db_backup_", limit: 100, offset: 0,
+                               sortBy: { column: "created_at", order: "desc" } }) });
+      if (ls.ok) {
+        const items = await ls.json();
+        const olds = (items || []).map(i => i.name).filter(n => n !== fname);
+        const hapus = olds.slice(KEEP - 1); // items terurut desc: index >= KEEP-1 = paling lama
+        if (hapus.length) {
+          const dl = await fetch(`${SB_URL}/storage/v1/object/db-backups`, { method: "DELETE",
+            headers: { ...sh, "Content-Type": "application/json" },
+            body: JSON.stringify({ prefixes: hapus.map(n => "db-backups/" + n) }) });
+          rotasiS = dl.ok ? hapus.length : 0;
+        }
+      }
+      storage = { file: fname, kb: Math.round(gz.length / 1024), rotasi: rotasiS };
+    } catch (e) {
+      storage = { error: String(e && e.message || e) }; // Storage gagal -> backup GitHub tetap valid
+    }
+
     return res.status(200).json({
       ok: true, ts: out.ts, rows: total, tables: out.tables,
       json_kb: Math.round(raw.length / 1024), gz_kb: Math.round(gz.length / 1024),
-      github: ghCommit, ms: Date.now() - t0
+      github: ghCommit, storage: storage, ms: Date.now() - t0
     });
   } catch (e) {
     return res.status(500).json({ ok: false, error: String(e && e.message || e), ms: Date.now() - t0 });

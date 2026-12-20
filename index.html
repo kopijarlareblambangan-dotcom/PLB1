@@ -9746,7 +9746,7 @@ async function waRegister(){
   try {
     const cred = await navigator.credentials.create({ publicKey: {
       challenge: crypto.getRandomValues(new Uint8Array(32)),
-      rp: { name: "Koperasi PLB", id: location.hostname },
+      rp: { name: "KOILABA", id: location.hostname },
       user: { id: crypto.getRandomValues(new Uint8Array(16)),
               name: (currentUser && currentUser.email) || "anggota-plb",
               displayName: (currentUser && currentUser.nama) || "Anggota Koperasi" },
