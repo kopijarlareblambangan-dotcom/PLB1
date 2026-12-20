@@ -15,7 +15,7 @@ const TABLES = ["anggota","belanja_orders","belanja_produk","chat_messages","keg
   "buku_besar"];
 
 module.exports = async (req, res) => {
-  const url = new URL(req.url);
+  const url = new URL(req.url, "http://x");
   const tok = url.searchParams.get("token") || (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
   if (!SYNC_TOKEN || tok !== SYNC_TOKEN) return res.status(401).json({ ok: false, error: "unauthorized" });
 
