@@ -190,6 +190,51 @@ async function deltaBukuBesarOnly(){
   return st;
 }
 
+/* V3.109: plbSyncAll — delta inkremental SEMUA tabel (bukan hanya buku_besar).
+   Per tabel: baris baru = fetch Supabase id > max(id) Neon lalu upsert (baris yang
+   diedit ikut karena upsert ON CONFLICT menimpa nilai lama). count Supabase <
+   count Neon → ada penghapusan → full-refresh tabel itu saja. count sama & tak ada
+   baris baru → 0 byte data tabel itu (hanya ~1 HEAD). Ini yang diminta user:
+   "kirim hanya yang berubah; jika tidak ada perubahan jangan kirim ulang".
+   Perhitungan egress per panggilan: 19×HEAD(count) + baris baru saja — bukan 11 MB.
+   Catatan: max(id) dipakai (bukan updated_at — kolom itu tidak dibump trigger di
+   Supabase, audit V3.109). kode_perkiraan tanpa kolom id → dilewati (cron penuh
+   yang handle, 3 baris). */
+async function plbSyncAll(){
+  const st = {};
+  const r = await neonSql("select table_name from information_schema.tables where table_schema='public' and table_type='BASE TABLE' order by 1", []);
+  const tables = r.map(x => x.table_name).filter(t => t !== "kode_perkiraan");
+  for (const t of tables){
+    try {
+      const c = await neonSql("select count(*)::bigint as n, max(id) as mx from " + qi(t));
+      let n1 = Number(c[0].n || 0), mx = c[0].mx;
+      const supaN = await supaCount(t);
+      let ins = 0, del = 0;
+      if (mx !== null && mx !== undefined && String(mx) !== "null"){
+        const fresh = await supaFetchAll(t, ["id", "gt." + mx], "id.asc");
+        if (fresh.length) { await ensurePk(t); ins = await neonInsert(t, fresh, true); n1 = Number((await neonSql("select count(*)::bigint as n from " + qi(t)))[0].n); }
+      }
+      if (n1 !== supaN){
+        // mismatch: baris dihapus di Supabase (n1>supaN) atau ada baris lama yg belum pernah
+        // tersalin (n1<supaN, mis. mirror belum dibuat) → full-refresh tabel ini saja.
+        const all = await supaFetchAll(t, null, null);
+        await neonSql("DELETE FROM " + qi(t));
+        await neonInsert(t, all, false);
+        const n2 = Number((await neonSql("select count(*)::bigint as n from " + qi(t)))[0].n);
+        ins = Math.max(ins, all.length - n1); del = Math.max(0, n1 - all.length);
+        st[t] = { ins, del, full: true, neon: n2, supa: supaN, ok: n2 === supaN };
+      } else if (ins > 0) {
+        st[t] = { ins, del: 0, neon: n1, supa: supaN, ok: true };
+      } else {
+        st[t] = { ins: 0, del: 0, neon: n1, supa: supaN, ok: true };
+      }
+    } catch(e){
+      st[t] = { error: String(e && e.message || e).slice(0, 120) };
+    }
+  }
+  return st;
+}
+
 /* V3.107: GRANT SELECT semua tabel publik Neon ke plb_read — supaya klien bisa baca
    SEMUA tabel lewat Neon (hemat egress Supabase). Idempotent; hanya tabel yang ada. */
 async function grantAllReadonly(){
@@ -236,7 +281,10 @@ module.exports = async (req, res) => {
     } else if (out.action === "grant_all"){
       out.grant_all = await grantAllReadonly();
     } else if (out.action === "delta"){
+      // V3.109: delta kini menyegarkan SEMUA tabel inkremental (plbSyncAll) —
+      // buku_besar tetap via jalur khususnya (verifikasi match), lalu tabel lain.
       out.delta = await deltaBukuBesarOnly();
+      out.tables = await plbSyncAll();
     } else {
       const t0 = Date.now();
       out.buku_besar = await syncBukuBesar();

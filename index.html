@@ -6659,6 +6659,7 @@ async function saveJasaPinjaman(){
         const { error } = await sb.from("settings").upsert({ key, value: val }, { onConflict: "key" });
         if (error) throw error;
       }
+      try { if (typeof neonTriggerSync === "function") neonTriggerSync(); } catch(e){} /* V3.109 */
       JASA_REG = reg; JASA_KHUSUS = khu;
       toast("Pengaturan jasa disimpan (Reguler "+reg+"%, Khusus "+khu+"%).","success");
       renderPage("admin");
@@ -6704,6 +6705,7 @@ async function saveAdminAiSettings(){
 
       // 3) Sukses terverifikasi: update memori + mirror ke localStorage (cache per-browser,
       //    fallback bila load Supabase lambat/saat offline). Bukan sumber kebenaran — DB adalah.
+      try { if (typeof neonTriggerSync === "function") neonTriggerSync(); } catch(e){} /* V3.109 */
       SHARED_GEMINI_KEY=kVal; SHARED_GEMINI_MODEL=m;
       try{ localStorage.setItem("kp_gemini_key", kVal); localStorage.setItem("kp_gemini_model", m); }catch(_){}
       // V3.60.28: invalidasi cache tabel settings (sbc_settings, TTL 5menit) supaya sync
@@ -7106,6 +7108,7 @@ async function storeMemberChat(text){
       body: text
     });
     if (error) throw error;
+    try { if (typeof neonTriggerSync === "function") neonTriggerSync(); } catch(e){} /* V3.109 */
     return true;
   } catch(e){ return false; }
 }
@@ -8226,6 +8229,7 @@ async function saveAnggota(){
         if (error) throw error;
         toast("Anggota diperbarui.","success");
       }
+      try { if (typeof neonTriggerSync === "function") neonTriggerSync(); } catch(e){} /* V3.109: master-data edit → segarkan mirror Neon semua tabel */
       await loadAnggota();
       closeAnggotaModal();
       renderPage("anggota");
@@ -8337,6 +8341,7 @@ async function savePengurus(){
           toast("Pengurus diperbarui.","success");
         }
       }
+      try { if (typeof neonTriggerSync === "function") neonTriggerSync(); } catch(e){} /* V3.109 */
       await loadPengurus();
       closePengurusModal();
       renderPage("struktur");
@@ -11290,6 +11295,7 @@ async function sendBlastChat(){
     try {
       const { error } = await sb.from("chat_messages").insert(rows);
       if (error) throw error;
+      try { if (typeof neonTriggerSync === "function") neonTriggerSync(); } catch(e){} /* V3.109 */
       ok += slice.length;
     } catch(e){
       fail += slice.length;
