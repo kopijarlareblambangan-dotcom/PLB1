@@ -529,6 +529,10 @@ footer a:hover{color:var(--accent);text-decoration:none}
 @media(max-width:480px){
   .container{padding:0 12px}
   .topbar .container>span{display:none}
+  /* V3.111: topbar flex konten (NIK+mode+tema) muat di layar sempit — wrap + gap kecil,
+     tanpa ini body ikut scroll horizontal 6px (tombol tema keluar 6px dr viewport) */
+  .topbar .container>div{flex-wrap:wrap;gap:6px 10px}
+  .topbar .mode-btn,.topbar .theme-btn{padding:3px 8px;font-size:11.5px}
   .modal{border-radius:20px}
   .modal-body{padding:18px}
   table{font-size:12.5px}
@@ -2058,7 +2062,7 @@ function pageProfil(){
           <tr><th>Alamat</th><td>${p.alamat}</td></tr>
           <tr><th>Induk Organisasi</th><td>${p.induk}</td></tr>
           <tr><th>Notaris Pembuat Akta</th><td>${p.notaris}</td></tr>
-          <tr><th>Jumlah Anggota</th><td>${p.jumlah_anggota} orang (pegawai &amp; pensiunan PLN)</td></tr>
+          <tr><th>Jumlah Anggota</th><td>${(IS_LIVE && anggotaRows().length) ? anggotaRows().length : p.jumlah_anggota} orang (pegawai &amp; pensiunan PLN)</td></tr>
           <tr><th>Periode Pengurus</th><td>${p.periode_pengurus}</td></tr>
           <tr><th>RALB (Rapat Anggota Luarbiasa)</th><td>${p.rat_terakhir}</td></tr>
         </table>
@@ -6528,6 +6532,42 @@ function pageEvaluasiBB(){
     </div>
   </section>`;
 }
+/* ===== V3.111: pagination Daftar Pengguna Sistem (10/20/50/100/All) ===== */
+var _admUPage = 1, _admUSize = 10;
+function _admUSetSize(n, total){
+  _admUSize = n; _admUPage = 1;
+  renderPage("admin");
+}
+function _admUGo(p, totalPages){
+  _admUPage = Math.min(Math.max(1, p), totalPages);
+  renderPage("admin");
+}
+/* Baris kontrol pagination: pilih jumlah baris + navigasi halaman + info rentang.
+   Ditampilkan selalu (konsisten) — di layar sempit tombolnya wrap (flex-wrap). */
+function _admUPagerHTML(totalU, sizeU, totalPages, pgStart, shown){
+  const sel = [['10',10],['20',20],['50',50],['100',100],['Semua','all']];
+  const cur = (sizeU >= totalU && totalU > 0 && _admUSize === 'all') ? 'all' : String(_admUSize);
+  let nav = '';
+  if (totalPages > 1){
+    const from2 = Math.max(1, _admUPage - 2), to2 = Math.min(totalPages, _admUPage + 2);
+    const btn = (lbl, p, dis, bold) => `<button class="btn btn-sm ${bold?'btn-blue':'btn-ghost'}" ${dis?'disabled style="opacity:.5;cursor:default"':''} onclick="_admUGo(${p},${totalPages})">${lbl}</button>`;
+    nav = btn('‹', _admUPage - 1, _admUPage === 1, false) + ' ';
+    if (from2 > 1){ nav += btn('1', 1, false, _admUPage===1) + (from2 > 2 ? '<span style="color:var(--muted)">…</span>' : '') + ' '; }
+    for (let p = from2; p <= to2; p++){ nav += btn(String(p), p, false, p === _admUPage) + ' '; }
+    if (to2 < totalPages){ nav += (to2 < totalPages - 1 ? '<span style="color:var(--muted)">…</span>' : '') + btn(String(totalPages), totalPages, false, _admUPage===totalPages) + ' '; }
+    nav += btn('›', _admUPage + 1, _admUPage === totalPages, false);
+  }
+  return `<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border,rgba(0,0,0,.08));display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between">
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+      <span style="font-size:12px;color:var(--muted)">Baris:</span>
+      ${sel.map(([lbl,v]) => `<button class="btn btn-sm ${String(_admUSize)===String(v)?'btn-blue':'btn-ghost'}" onclick="_admUSetSize('${v}')">${lbl}</button>`).join(' ')}
+    </div>
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+      <span style="font-size:12px;color:var(--muted)">${totalU ? (pgStart+1)+'–'+(pgStart+shown)+' dari '+totalU : '0 pengguna'}</span>
+      ${nav}
+    </div>
+  </div>`;
+}
 function pageAdmin(){
   if (!currentUser || currentUser.role !== "admin"){
     return pageGate("Panel Admin", "Halaman ini khusus untuk Admin.");
@@ -6541,14 +6581,21 @@ function pageAdmin(){
   if (IS_LIVE && sb && currentUser.role === "admin" && liveUsers.length === 0){
     loadUsers().then(() => renderPage("admin")).catch(()=>{});
   }
+  // V3.111: potong daftar utk halaman aktif — total tetap dari seluruh userList
+  const totalU = userList.length;
+  const sizeU = _admUSize === "all" ? Math.max(totalU, 1) : Number(_admUSize);
+  const totalPages = Math.max(1, Math.ceil(totalU / sizeU));
+  if (_admUPage > totalPages) _admUPage = totalPages;
+  const pgStart = (_admUPage - 1) * sizeU;
+  const pageRows = userList.slice(pgStart, pgStart + sizeU);
   return `
   <section class="page active">
     <div class="container">
       <h2 class="section-title">Panel Admin</h2>
       <div class="grid-3" style="margin-bottom:16px">
-        <div class="stat-card"><div class="stat-icon blue"></div><div><div class="val">${DEMO.profile.jumlah_anggota}</div><div class="lbl">Total Anggota</div></div></div>
+        <div class="stat-card"><div class="stat-icon blue"></div><div><div class="val">${IS_LIVE && anggotaRows().length ? anggotaRows().length : DEMO.profile.jumlah_anggota}</div><div class="lbl">Total Anggota</div></div></div>
         <div class="stat-card"><div class="stat-icon green"></div><div><div class="val">4</div><div class="lbl">Tipe Laporan</div></div></div>
-        <div class="stat-card"><div class="stat-icon purple"></div><div><div class="val">${new Set(Object.values(DEMO_USERS).map(u=>u.role)).size}</div><div class="lbl">Peran Pengguna</div></div></div>
+        <div class="stat-card"><div class="stat-icon purple"></div><div><div class="val">${new Set(userList.map(u=>u.role)).size}</div><div class="lbl">Peran Pengguna</div></div></div>
       </div>
       <div class="card">
         <h3>Daftar Pengguna Sistem</h3>
@@ -6557,7 +6604,7 @@ function pageAdmin(){
           <table>
             <thead><tr><th>Nama</th><th>Email</th><th>ID Anggota</th><th>Peran</th><th>Status</th><th>Aksi</th></tr></thead>
             <tbody>
-              ${userList.length ? userList.map(u => {
+              ${userList.length ? pageRows.map(u => {
                 const st = u.status||'aktif';
                 const stBadge = st==='tunggu' ? '<span class="badge" style="background:#f59e0b;color:#fff">Menunggu</span>'
                   : st==='ditolak' ? '<span class="badge" style="background:var(--danger);color:#fff">Ditolak</span>'
@@ -6581,6 +6628,7 @@ function pageAdmin(){
           <button class="btn btn-ghost btn-sm" onclick="loadUsers().then(()=>{toast('Daftar pengguna dimuat ulang','success');renderPage('admin')}).catch(()=>{})">↻ Muat Ulang</button>
           ${piiToggleBtn('Email/HP')}
         </div>
+        ${_admUPagerHTML(totalU, sizeU, totalPages, pgStart, pageRows.length)}
       </div>
       <div class="card" style="margin-top:16px">
         <h3>Matriks Hak Akses (Role-Based)</h3>
@@ -10893,7 +10941,7 @@ function belanjaAdminKasir(){
   var h='<h2 style="margin:0 0 4px">Kasir / POS</h2><p style="color:var(--muted);margin:0 0 12px;font-size:13px">Penjualan langsung di counter (tunai/QR) — stok langsung berkurang & tersimpan sebagai transaksi tipe POS.</p>';
   h+='<div style="display:flex;gap:14px;flex-wrap:wrap"><div class="card" style="flex:1;min-width:280px;padding:12px"><h3 style="margin:0 0 8px">Pilih Produk</h3><input class="inp" style="width:100%;margin-bottom:10px" placeholder="Cari produk…" value="'+escapeHtml(_belanjaState.posQ||"")+'" oninput="_belanjaState.posQ=this.value" onkeydown="if(event.key===\'Enter\')renderPage(\'belanja\')">';
   if(!pick.length) h+='<p style="color:var(--muted);font-size:13px">Tidak ada produk (stok habis / tidak match).</p>';
-  else { h+='<div style="display:flex;flex-direction:column;gap:6px">'; pick.forEach(function(p){ h+='<button class="btn btn-ghost" style="display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 14px;font-size:13px" onclick="belanjaPOSAdd(\''+p.id+'\')"><span style="font-weight:700;font-size:13px">'+escapeHtml(p.nama)+'</span><span style="color:var(--muted);font-size:12px;white-space:nowrap">'+belanjaRp(belanjaHargaAkhir(p))+' · stok '+(Number(p.stok)||0)+'</span></button>'; }); h+='</div>'; }
+  else { h+='<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px">'; pick.forEach(function(p){ h+='<button class="btn btn-ghost" style="display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;gap:3px;width:100%;text-align:left;padding:8px 12px;font-size:13px;min-width:0" onclick="belanjaPOSAdd(\''+p.id+'\')"><span style="font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%">'+escapeHtml(p.nama)+'</span><span style="color:var(--muted);font-size:12px">'+belanjaRp(belanjaHargaAkhir(p))+' · stok '+(Number(p.stok)||0)+'</span></button>'; }); h+='</div>'; }
   h+='</div><div class="card" style="flex:1;min-width:280px;padding:12px"><h3 style="margin:0 0 8px">Keranjang Kasir</h3>';
   if(!cart.length) h+='<p style="color:var(--muted);font-size:13px">Klik produk di kiri untuk menambah.</p>';
   else { h+='<table class="tbl" style="width:100%;font-size:12px"><thead><tr><th>Produk</th><th>Qty</th><th>Subtotal</th><th></th></tr></thead><tbody>'; cart.forEach(function(it,i){ h+='<tr><td>'+escapeHtml(it.nama)+'</td><td><button class="btn btn-ghost btn-sm" onclick="belanjaPOSQty('+i+',-1)">−</button> '+it.qty+' <button class="btn btn-ghost btn-sm" onclick="belanjaPOSQty('+i+',1)">+</button></td><td>'+belanjaRp(it.subtotal)+'</td><td><button class="btn btn-ghost btn-sm" onclick="belanjaPOSDel('+i+')">×</button></td></tr>'; }); h+='</tbody></table>'; h+='<div style="margin-top:8px;font-size:16px;font-weight:800;text-align:right">Total: '+belanjaRp(k())+'</div>'; h+='<label style="font-size:12px;font-weight:700;margin-top:10px;display:block">Bayar (Tunai)</label><input class="inp" id="posBayar" type="number" min="0" style="width:100%;margin-top:4px" oninput="belanjaPOSKemb()" placeholder="0"><div style="margin-top:6px;font-size:14px;font-weight:700;text-align:right" id="posKemb">Kembalian: Rp 0</div>'; h+='<div style="display:flex;gap:6px;margin-top:10px"><button class="btn btn-ghost" onclick="belanjaPOSClear();renderPage(\'belanja\')">Kosongkan</button><button class="btn btn-primary" style="flex:1" onclick="belanjaPOSSelesai()">Selesai & Cetak Struk</button></div>'; }
