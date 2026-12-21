@@ -7069,8 +7069,9 @@ function renderCaMemberSelect(){
     if (t && !members.some(m=>m.email===cur)) members=members.concat([{email:cur, nama:t.nama||cur}]);
   }
   const head='<option value="">&mdash; Pilih anggota &mdash;</option>';
+  // V3.112: tampilkan NAMA saja (email tetap jadi value, tidak perlu tampil)
   const opts = members.length
-    ? members.map(m=>'<option value="'+m.email+'"'+(m.email===cur?' selected':'')+'>'+escapeHtml(m.nama||m.email)+(m.email?' ('+escapeHtml(m.email)+')':'')+'</option>').join("")
+    ? members.map(m=>'<option value="'+m.email+'"'+(m.email===cur?' selected':'')+'>'+escapeHtml(m.nama||m.email)+'</option>').join("")
     : '<option value="" disabled>(Belum ada anggota terdaftar &mdash; tambah anggota di Menu Anggota)</option>';
   sel.innerHTML=head+opts;
 }
@@ -7110,17 +7111,20 @@ function setupMemberChatSub(){
   const email = currentUser.email;
   memberChatSub = sb.channel("member-chat-"+email.replace(/[^a-z0-9]/gi,"")+"-"+Date.now())
     .on("postgres_changes",{event:"INSERT",schema:"public",table:"chat_messages",filter:"thread_id=eq."+email},payload=>{
-      const m=payload.new; if (!m || m.sender!=="admin") return;
+      // V3.112: terima balasan dari staf peran APA PUN (pengurus/bendahara/admin…), bukan hanya 'admin'.
+      // Pesan sendiri (member) diabaikan; kode peran lama 'admin' tetap lolos.
+      const m=payload.new; if (!m || m.sender==="member" || m.sender===currentUser.role) return;
       if (shownMemberMsgIds.has(m.id)) return; shownMemberMsgIds.add(m.id);
-      // V3.61: tampilkan nama admin sebenarnya, bukan label generic
-      const adminName = (m.nama && String(m.nama).trim()) ? m.nama : "Admin";
-      chatPush("bot","<b>Admin &middot; "+escapeHtml(adminName)+":</b> "+escapeHtml(m.body));
+      // tampilkan peran & nama penjawab sebenarnya
+      const roleTag = PERAN_SISTEM.some(p=>p.v===m.sender) ? roleLabelOf(m.sender) : "Admin";
+      const staffName = (m.nama && String(m.nama).trim()) ? m.nama : roleTag;
+      chatPush("bot","<b>"+escapeHtml(roleTag)+" &middot; "+escapeHtml(staffName)+":</b> "+escapeHtml(m.body));
       const p=document.getElementById("chatPanel");
       if (p && !p.classList.contains("open")){
         const f=$("chatFab"); if(f) f.classList.add("pulse");
         const b=$("chatBadge"); if(b){ b.style.display="block"; b.textContent=String((parseInt(b.textContent||"0")||0)+1); }
       }
-      toast("Admin membalas chat Anda.","info");
+      toast(roleTag+" membalas chat Anda.","info");
     }).subscribe();
 }
 
@@ -7129,13 +7133,14 @@ async function showRecentAdminReplies(){
   try {
     const { data } = await sb.from("chat_messages").select("id,body,created_at,sender,nama").eq("thread_id",currentUser.email).gte("created_at",oneYearAgoISO()).order("created_at",{ascending:true}).limit(30);
     if (!data) return;
-    const adminMsgs = data.filter(m=>m.sender==="admin").slice(-5);
+    // V3.112: tampilkan 5 balasan staf terakhir dari peran apa pun (bukan hanya 'admin')
+    const adminMsgs = data.filter(m=>m.sender!=="member").slice(-5);
     adminMsgs.forEach(m=>{
       if (shownMemberMsgIds.has(m.id)) return;
       shownMemberMsgIds.add(m.id);
-      // V3.61: tampilkan nama admin sebenarnya
-      const adminName = (m.nama && String(m.nama).trim()) ? m.nama : "Admin";
-      chatPush("bot","<b>Admin &middot; "+escapeHtml(adminName)+":</b> "+escapeHtml(m.body));
+      const roleTag = PERAN_SISTEM.some(p=>p.v===m.sender) ? roleLabelOf(m.sender) : "Admin";
+      const staffName = (m.nama && String(m.nama).trim()) ? m.nama : roleTag;
+      chatPush("bot","<b>"+escapeHtml(roleTag)+" &middot; "+escapeHtml(staffName)+":</b> "+escapeHtml(m.body));
     });
   } catch(e){}
 }
@@ -7233,12 +7238,26 @@ async function loadChatThreads(){
       if(!threads[m.thread_id]){
         threads[m.thread_id]={email:m.thread_id,nama:m.nama||m.email||m.thread_id,last:m.body,last_at:m.created_at,last_sender:m.sender,last_nama:m.nama||""};
       }
+      // V3.112: nama thread = nama ANGGOTA pemilik thread (bukan pengirim pesan terakhir,
+      // agar daftar tidak berubah jadi "Jumadi" ketika pengurus/bendahara yang membalas).
+      if (m.sender==="member" && m.nama && String(m.nama).trim()){
+        threads[m.thread_id].nama = m.nama;
+      }
       threads[m.thread_id].last=m.body;
       threads[m.thread_id].last_at=m.created_at;
       threads[m.thread_id].last_sender=m.sender;
       threads[m.thread_id].last_nama=m.nama||"";
     });
-    chatThreadsCache=Object.values(threads).sort((a,b)=>new Date(b.last_at)-new Date(a.last_at));
+    // lengkapi nama thread dari liveUsers bila pesan anggota tak memuat nama
+    if (liveUsers && liveUsers.length){
+      chatThreadsCache=Object.values(threads).sort((a,b)=>new Date(b.last_at)-new Date(a.last_at));
+      chatThreadsCache.forEach(t=>{
+        const u=liveUsers.find(x=>String(x.email||"").toLowerCase()===String(t.email||"").toLowerCase());
+        if (u && u.nama && String(u.nama).trim()) t.nama=u.nama;
+      });
+    } else {
+      chatThreadsCache=Object.values(threads).sort((a,b)=>new Date(b.last_at)-new Date(a.last_at));
+    }
     renderCaThreadList();
   } catch(e){ const l=$("caThreadList"); if(l) l.innerHTML='<div style="padding:14px;color:var(--danger);font-size:13px">Gagal memuat: '+escapeHtml(e.message||e)+'</div>'; }
 }
@@ -7249,9 +7268,11 @@ function renderCaThreadList(){
   l.innerHTML = chatThreadsCache.map(t=>{
     const u=adminUnread[t.email]||0;
     const tm=new Date(t.last_at).toLocaleString("id-ID",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"});
-    // V3.61: tampilkan prefix pengirim pesan terakhir (Anda: / Nama Anggota:)
-    const isOwnLast = t.last_sender === "admin";
-    const lastLabel = isOwnLast ? "Anda" : ((t.last_nama && String(t.last_nama).trim()) ? t.last_nama : "Anggota");
+    // V3.112: prefix pengirim pesan terakhir — staf mana pun = "Anda (Peran)",
+    // anggota = nama anggota. Baris lama sender='admin' tetap "Anda".
+    const isOwnLast = t.last_sender !== "member";
+    const ownLabel = (PERAN_SISTEM.some(p=>p.v===t.last_sender)) ? "Anda ("+roleLabelOf(t.last_sender)+")" : "Anda";
+    const lastLabel = isOwnLast ? ownLabel : ((t.last_nama && String(t.last_nama).trim()) ? t.last_nama : "Anggota");
     const lastBody = String(t.last||"").slice(0,38);
     return `<div class="ca-item${activeChatThread===t.email?' active':''}" onclick="openChatThread('${escapeAttrJS(t.email)}')">
       <div class="meta"><span class="nm">${escapeHtml(t.nama)}</span>${u?'<span class="ud" style="background:#dc2626;color:#fff;font-size:10px;font-weight:700;border-radius:8px;padding:0 6px;line-height:16px">'+u+'</span>':''}</div>
@@ -7279,19 +7300,23 @@ async function openChatThread(email){
     const { data, error } = await sb.from("chat_messages").select("id,sender,nama,body,created_at").eq("thread_id",email).gte("created_at",oneYearAgoISO()).order("created_at",{ascending:true}).limit(200);
     if (error) throw error;
     const t=chatThreadsCache.find(x=>x.email===email);
-    if(h){ h.style.color=""; h.innerHTML='<b>'+escapeHtml(t?t.nama:email)+'</b><br><span style="font-size:12px;color:var(--muted)">'+escapeHtml(email)+'</span>'; }
+    // V3.112: header = NAMA anggota (bukan email). Email hanya subteks kecil.
+    const memberName=(t && t.nama && String(t.nama).trim()) ? t.nama : email;
+    if(h){ h.style.color=""; h.innerHTML='<b>'+escapeHtml(memberName)+'</b><br><span style="font-size:12px;color:var(--muted)">'+escapeHtml(email)+'</span>'; }
     if(b){ b.innerHTML=(data||[]).map(m=>caBubble(m)).join("")||'<div style="color:var(--muted);font-size:13px;align-self:center;margin:auto">Belum ada pesan (dalam 1 tahun terakhir).</div>'; b.scrollTop=b.scrollHeight; }
-    setReplyEnabled(true, "Ketik balasan untuk anggota...", "<span class='chat-ic'></span> Membalas: "+escapeHtml(t?t.nama:email));
+    setReplyEnabled(true, "Ketik balasan untuk anggota...", "<span class='chat-ic'></span> Membalas: "+escapeHtml(memberName));
     const inp=$("caReplyInput"); if(inp) inp.focus();
   } catch(e){ if(h) h.textContent="Gagal memuat: "+(e.message||e); }
 }
 
 function caBubble(m){
   const tm=new Date(m.created_at).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"});
-  const who=m.sender==="admin"?"admin":"member";
-  // V3.61: tampilkan nama admin & nama anggota sebenarnya (bukan label generic)
-  const personName = (m.nama && String(m.nama).trim()) ? m.nama : (m.sender==="admin" ? "Admin" : "Anggota");
-  const roleTag = m.sender==="admin" ? "Admin" : "Anggota";
+  const isMember = m.sender==="member";
+  const who = isMember ? "member" : "admin";   // staf (peran apa pun) di kanan, anggota di kiri
+  // V3.112: label peran pengirim sebenarnya — sender menyimpan kode peran staf (pengurus/bendahara/…),
+  // bukan selalu 'admin'. Baris lama sender='admin' tetap tampil "Admin".
+  const roleTag = isMember ? "Anggota" : (PERAN_SISTEM.some(p=>p.v===m.sender) ? roleLabelOf(m.sender) : "Admin");
+  const personName = (m.nama && String(m.nama).trim()) ? m.nama : roleTag;
   return `<div class="ca-bubble ${who}"><b>${escapeHtml(roleTag)} &middot; ${escapeHtml(personName)}:</b> ${escapeHtml(m.body)}<span class="ts">${tm}</span></div>`;
 }
 
@@ -7306,14 +7331,17 @@ async function sendAdminReply(){
   const txt=inp.value.trim(); if(!txt) return;
   if(!activeChatThread||!IS_LIVE||!sb){ toast("Tidak bisa kirim.","error"); return; }
   inp.value="";
+  // V3.112: simpan KODE PERAN pengirim (pengurus/bendahara/admin…), bukan selalu 'admin' —
+  // anggota & daftar chat bisa menampilkan peran penjawab sebenarnya. Baris lama tetap kompatibel.
+  const myRole = (currentUser.role && PERAN_SISTEM.some(p=>p.v===currentUser.role)) ? currentUser.role : "admin";
   try {
     const { error } = await sb.from("chat_messages").insert({
-      thread_id: activeChatThread, sender:"admin",
-      email: currentUser.email, nama: currentUser.nama||"Admin",
+      thread_id: activeChatThread, sender: myRole,
+      email: currentUser.email, nama: currentUser.nama||roleLabelOf(myRole),
       body: txt
     });
     if (error) throw error;
-    appendCaMsg({sender:"admin", nama: currentUser.nama||"Admin", body:txt, created_at:new Date().toISOString()});
+    appendCaMsg({sender: myRole, nama: currentUser.nama||roleLabelOf(myRole), body:txt, created_at:new Date().toISOString()});
     toast("Balasan terkirim ke anggota.","success");
   } catch(e){ toast("Gagal kirim: "+(e.message||e),"error"); inp.value=txt; }
 }
@@ -11324,7 +11352,9 @@ async function sendBlastChat(){
   if (btn){ btn.disabled = true; btn.innerHTML = "Mengirim..."; }
   // Pesan ditandai dengan ikon megaphone agar anggota tahu ini blast
   const body = "\uD83D\uDCE3 " + raw;
-  const senderName = currentUser.nama || "Admin";
+  // V3.112: simpan kode peran pengirim blast (bukan selalu 'admin')
+  const myRole = (currentUser.role && PERAN_SISTEM.some(p=>p.v===currentUser.role)) ? currentUser.role : "admin";
+  const senderName = currentUser.nama || roleLabelOf(myRole);
   const senderEmail = currentUser.email || "";
   let ok = 0, fail = 0;
   const total = recips.length;
@@ -11335,7 +11365,7 @@ async function sendBlastChat(){
     const slice = recips.slice(i, i + BATCH);
     const rows = slice.map(u => ({
       thread_id: u.email,
-      sender: "admin",
+      sender: myRole,
       email: senderEmail,
       nama: senderName,
       body: body
