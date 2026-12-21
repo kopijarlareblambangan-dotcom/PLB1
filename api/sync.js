@@ -223,8 +223,14 @@ async function plbSyncAll(){
       // kolom updated_at ada di Neon? (mirror lama belum tentu punya — cek sekali per tabel)
       const hasCol = await neonSql("select 1 from information_schema.columns where table_schema='public' and table_name=$1 and column_name='updated_at' limit 1", [t]);
       if (!hasCol.length){
-        // mirror belum punya kolom tsb → tambah (text aman utk timestamptz input)
+        // mirror belum punya kolom tsb → tambah (timestamptz; diisi saat upsert baris berikut)
         await neonSql("ALTER TABLE " + qi(t) + " ADD COLUMN IF NOT EXISTS updated_at timestamptz");
+      } else {
+        // kolom ada tapi salah tipe (mirror lama: text) → konversi sekali (idempotent)
+        const ct = await neonSql("select data_type from information_schema.columns where table_schema='public' and table_name=$1 and column_name='updated_at' limit 1", [t]);
+        if (ct.length && ct[0].data_type === "text"){
+          try { await neonSql("ALTER TABLE " + qi(t) + " ALTER COLUMN updated_at TYPE timestamptz USING (updated_at::timestamptz)"); } catch(e){}
+        }
       }
       // watermark: max(updated_at) Neon - 2 dtk (overlap anti-race)
       const wm = await neonSql("select coalesce(max(updated_at), to_timestamp(0)) as mx from " + qi(t));
