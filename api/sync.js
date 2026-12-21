@@ -232,9 +232,17 @@ async function plbSyncAll(){
           try { await neonSql("ALTER TABLE " + qi(t) + " ALTER COLUMN updated_at TYPE timestamptz USING (updated_at::timestamptz)"); } catch(e){}
         }
       }
-      // watermark: max(updated_at) Neon - 2 dtk (overlap anti-race)
+      // watermark: max(updated_at) Neon — strict ">" (V3.110b). Semua tulisan klien adalah
+      // single-statement autocommit (PostgREST) → updated_at di-assign atomik saat commit,
+      // jadi "> wm" lossless; steady-state = 0 baris terkirim. (Tulis multi-statement akan
+      // di-heal cron penuh 22:00.) Tanpa ini, overlap -2 dtk membuat baris puncak tiap tabel
+      // (dan 52 baris penghapusan_queue yg share satu detik backfill) terkirim ulang SETIAP delta.
       const wm = await neonSql("select coalesce(max(updated_at), to_timestamp(0)) as mx from " + qi(t));
-      let wmS = (wm[0] && wm[0].mx) ? new Date(new Date(wm[0].mx).getTime() - 2000).toISOString() : "1970-01-01T00:00:00Z";
+      let wmS = "1970-01-01T00:00:00Z";
+      if (wm[0] && wm[0].mx){
+        const d = new Date(wm[0].mx);
+        wmS = (d && !isNaN(d.getTime())) ? d.toISOString() : String(wm[0].mx);
+      }
       const supaN = await supaCount(t);
       let n1 = Number((await neonSql("select count(*)::bigint as n from " + qi(t)))[0].n);
       let ins = 0, del = 0;
