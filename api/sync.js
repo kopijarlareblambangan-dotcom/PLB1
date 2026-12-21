@@ -77,8 +77,9 @@ function rowParams(row){
   return { ph, vals };
 }
 
-async function neonInsert(table, rows, upsert){
+async function neonInsert(table, rows, upsert, conflictCol){
   if (!rows.length) return 0;
+  const conflict = conflictCol || "id";
   const cols = Object.keys(rows[0]);
   const collist = cols.map(qi).join(",");
   let total = 0;
@@ -95,17 +96,18 @@ async function neonInsert(table, rows, upsert){
       parts.push("(" + fixed.join(",") + ")");
     }
     let sql = "INSERT INTO public." + qi(table) + " (" + collist + ") VALUES " + parts.join(",");
-    if (upsert) sql += " ON CONFLICT (id) DO UPDATE SET " + cols.map(c => qi(c) + "=EXCLUDED." + qi(c)).join(",");
+    if (upsert) sql += " ON CONFLICT (" + qi(conflict) + ") DO UPDATE SET " + cols.map(c => qi(c) + "=EXCLUDED." + qi(c)).join(",");
     await neonSql(sql, args);
     total += chunk.length;
   }
   return total;
 }
 
-async function ensurePk(table){
+async function ensurePk(table, col){
+  const c = col || "id";
   const r = await neonSql("select 1 from information_schema.table_constraints where table_schema='public' and table_name=$1 and constraint_type='PRIMARY KEY' LIMIT 1", [table]);
   if (!r.length) {
-    await neonSql("ALTER TABLE public." + qi(table) + " ADD CONSTRAINT pk_" + table + " PRIMARY KEY (id)");
+    await neonSql("ALTER TABLE public." + qi(table) + " ADD CONSTRAINT pk_" + table + " PRIMARY KEY (" + qi(c) + ")");
     return true;
   }
   return false;
@@ -197,22 +199,47 @@ async function deltaBukuBesarOnly(){
    baris baru → 0 byte data tabel itu (hanya ~1 HEAD). Ini yang diminta user:
    "kirim hanya yang berubah; jika tidak ada perubahan jangan kirim ulang".
    Perhitungan egress per panggilan: 19×HEAD(count) + baris baru saja — bukan 11 MB.
-   Catatan: max(id) dipakai (bukan updated_at — kolom itu tidak dibump trigger di
-   Supabase, audit V3.109). kode_perkiraan tanpa kolom id → dilewati (cron penuh
-   yang handle, 3 baris). */
+   PK tiap tabel dibaca dari information_schema (V3.109b): chat_messages/profiles
+   PK-nya uuid max(uuid) tidak ada → pakai created_at (timestamptz, max OK);
+   settings PK-nya 'key' (tanpa kolom id); kode_perkiraan PK 'kode' → dilewati
+   (cron penuh yang handle, 3 baris). */
+function _pkOf(t){
+  if (t === "settings") return "key";
+  if (t === "chat_messages" || t === "profiles") return "created_at"; // PK uuid — pakai ts urutan insert
+  return "id";
+}
 async function plbSyncAll(){
   const st = {};
   const r = await neonSql("select table_name from information_schema.tables where table_schema='public' and table_type='BASE TABLE' order by 1", []);
   const tables = r.map(x => x.table_name).filter(t => t !== "kode_perkiraan");
   for (const t of tables){
     try {
-      const c = await neonSql("select count(*)::bigint as n, max(id) as mx from " + qi(t));
-      let n1 = Number(c[0].n || 0), mx = c[0].mx;
+      const pk = _pkOf(t);
+      let pkWhere = pk;
+      let c, n1, mx, mxS;
+      if (pk === "created_at"){
+        c = await neonSql("select count(*)::bigint as n, max(created_at) as mx from " + qi(t));
+        n1 = Number(c[0].n || 0); mx = c[0].mx; mxS = mx ? new Date(mx).toISOString() : null;
+      } else if (pk === "key"){
+        c = await neonSql("select count(*)::bigint as n from " + qi(t));
+        n1 = Number(c[0].n || 0); mx = null; mxS = null;
+      } else {
+        c = await neonSql("select count(*)::bigint as n, max(id) as mx from " + qi(t));
+        n1 = Number(c[0].n || 0); mx = c[0].mx;
+      }
       const supaN = await supaCount(t);
       let ins = 0, del = 0;
       if (mx !== null && mx !== undefined && String(mx) !== "null"){
-        const fresh = await supaFetchAll(t, ["id", "gt." + mx], "id.asc");
-        if (fresh.length) { await ensurePk(t); ins = await neonInsert(t, fresh, true); n1 = Number((await neonSql("select count(*)::bigint as n from " + qi(t)))[0].n); }
+        const w = (pk === "created_at")
+          ? ["created_at", "gt." + mxS]
+          : [pk, "gt." + mx];
+        const fresh = await supaFetchAll(t, w, null);
+        if (fresh.length){
+          await ensurePk(t, pk === "key" ? "key" : (pk === "id" ? "id" : null)); // ON CONFLICT perlu PK (id/key); created_at: append-only tanpa PK
+          // upsert ON CONFLICT (key) utk settings; chat/profiles insert-only (append)
+          ins = await neonInsert(t, fresh, pk === "id" || pk === "key", pk === "key" ? "key" : "id");
+          n1 = Number((await neonSql("select count(*)::bigint as n from " + qi(t)))[0].n);
+        }
       }
       if (n1 !== supaN){
         // mismatch: baris dihapus di Supabase (n1>supaN) atau ada baris lama yg belum pernah
