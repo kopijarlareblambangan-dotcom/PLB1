@@ -205,7 +205,9 @@ async function deltaBukuBesarOnly(){
    (cron penuh yang handle, 3 baris). */
 function _pkOf(t){
   if (t === "settings") return "key";
-  if (t === "chat_messages" || t === "profiles") return "created_at"; // PK uuid — pakai ts urutan insert
+  // chat_messages & profiles: PK uuid + created_at bisa seragam detik (duplicate key saat
+  // delta gt.created_at) → bedakan: tabel kecil append-only → full-refresh saja (correctness).
+  if (t === "chat_messages" || t === "profiles") return "full";
   return "id";
 }
 async function plbSyncAll(){
@@ -215,29 +217,39 @@ async function plbSyncAll(){
   for (const t of tables){
     try {
       const pk = _pkOf(t);
-      let pkWhere = pk;
-      let c, n1, mx, mxS;
-      if (pk === "created_at"){
-        c = await neonSql("select count(*)::bigint as n, max(created_at) as mx from " + qi(t));
-        n1 = Number(c[0].n || 0); mx = c[0].mx; mxS = mx ? new Date(mx).toISOString() : null;
+      let n1, mx;
+      if (pk === "full"){
+        // tabel append-only ber-PK uuid: delta by created_at rawan duplicate-key
+        // (timestamps seragam detik) → langsung full-refresh tabel kecil ini (6/16 baris).
+        const all = await supaFetchAll(t, null, null);
+        await neonSql("DELETE FROM " + qi(t));
+        await neonInsert(t, all, false);
+        const n2 = Number((await neonSql("select count(*)::bigint as n from " + qi(t)))[0].n);
+        const supaN = await supaCount(t);
+        st[t] = { ins: all.length, del: 0, full: true, neon: n2, supa: supaN, ok: n2 === supaN };
+        continue;
       } else if (pk === "key"){
-        c = await neonSql("select count(*)::bigint as n from " + qi(t));
-        n1 = Number(c[0].n || 0); mx = null; mxS = null;
+        const c = await neonSql("select count(*)::bigint as n from " + qi(t));
+        n1 = Number(c[0].n || 0); mx = null;
       } else {
-        c = await neonSql("select count(*)::bigint as n, max(id) as mx from " + qi(t));
+        const c = await neonSql("select count(*)::bigint as n, max(id) as mx from " + qi(t));
         n1 = Number(c[0].n || 0); mx = c[0].mx;
       }
       const supaN = await supaCount(t);
       let ins = 0, del = 0;
-      if (mx !== null && mx !== undefined && String(mx) !== "null"){
-        const w = (pk === "created_at")
-          ? ["created_at", "gt." + mxS]
-          : [pk, "gt." + mx];
-        const fresh = await supaFetchAll(t, w, null);
+      if (pk === "key"){
+        // settings: upsert per baris (PK key) — kirim hanya key yang berbeda nilainya.
+        const rows = await supaFetchAll(t, null, null);
+        if (rows.length){
+          await ensurePk(t, "key");
+          ins = await neonInsert(t, rows, true, "key");
+          n1 = Number((await neonSql("select count(*)::bigint as n from " + qi(t)))[0].n);
+        }
+      } else if (mx !== null && mx !== undefined && String(mx) !== "null"){
+        const fresh = await supaFetchAll(t, [pk, "gt." + mx], null);
         if (fresh.length){
-          await ensurePk(t, pk === "key" ? "key" : (pk === "id" ? "id" : null)); // ON CONFLICT perlu PK (id/key); created_at: append-only tanpa PK
-          // upsert ON CONFLICT (key) utk settings; chat/profiles insert-only (append)
-          ins = await neonInsert(t, fresh, pk === "id" || pk === "key", pk === "key" ? "key" : "id");
+          await ensurePk(t, "id");
+          ins = await neonInsert(t, fresh, true, "id");
           n1 = Number((await neonSql("select count(*)::bigint as n from " + qi(t)))[0].n);
         }
       }
