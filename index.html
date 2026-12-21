@@ -316,6 +316,10 @@ input,select,textarea{
 }
 input:hover,select:hover,textarea:hover{border-color:color-mix(in srgb,var(--primary-light) 45%,var(--border))}
 input[type=checkbox],input[type=radio]{width:auto;margin-right:6px;accent-color:var(--primary-light)}
+/* V3.107: hilangkan spinner panah atas/bawah di input angka rupiah (kadang tak sengaja
+   di-klik/scroll → ubah nilai). Tetap type=number utk validasi; tampilan tanpa panah. */
+input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;appearance:none;margin:0}
+input[type=number]{-moz-appearance:textfield;appearance:textfield}
 input[type=file]{padding:8px;background:var(--card);cursor:pointer}
 input[type=file]::file-selector-button{margin-right:12px;border:none;border-radius:8px;padding:7px 12px;background:var(--primary);color:#fff;font:700 12.5px var(--f-body);cursor:pointer}
 input:focus,select:focus,textarea:focus{outline:none;border-color:var(--primary-light);background:var(--card);box-shadow:0 0 0 4px color-mix(in srgb,var(--primary-light) 18%,transparent)}
@@ -9283,6 +9287,17 @@ function evaluasiNarasi(rows){
 const SB_CACHE_PREFIX="sbc_", SB_CACHE_TTL=10*60*1000; /* V3.101: 5->10 menit, hemat egress tabel kecil (forceRefresh tetap lewat) */
 function sbCacheGet(name){try{const raw=localStorage.getItem(SB_CACHE_PREFIX+name);if(!raw)return null;const o=JSON.parse(raw);if(!o||Date.now()-o.t>SB_CACHE_TTL)return null;return o.d;}catch(e){return null;}}
 function sbCacheSet(name,data){try{localStorage.setItem(SB_CACHE_PREFIX+name,JSON.stringify({t:Date.now(),d:data}));}catch(e){}}
+/* V3.107b: ambil cache KADALUARSA mentah (tanpa cek TTL) — utk count-check hemat egress:
+   jika HEAD count di server == jumlah baris cache lama → cache lama dipakai lagi (bukan fetch penuh). */
+function sbCacheGetRaw(name){try{const raw=localStorage.getItem(SB_CACHE_PREFIX+name);if(!raw)return null;const o=JSON.parse(raw);return (o&&o.d)?o:null;}catch(e){return null;}}
+/* V3.107b: HEAD count-only via PostgREST (~200 byte) — sama spt pola buku_besar V3.99. */
+async function _sbCountHead(name){
+  try {
+    const { count, error } = await sb.from(name).select("*", { count: "exact", head: true });
+    if (error || count == null) return null;
+    return Number(count);
+  } catch(e){ return null; }
+}
 function sbCacheClear(){try{Object.keys(localStorage).filter(k=>k.startsWith(SB_CACHE_PREFIX)).forEach(k=>localStorage.removeItem(k));}catch(e){}}
 function sbCacheAgeSec(){try{let mn=Infinity;Object.keys(localStorage).filter(k=>k.startsWith(SB_CACHE_PREFIX)).forEach(k=>{const o=JSON.parse(localStorage.getItem(k)||"{}");if(o&&o.t){const a=(Date.now()-o.t)/1000;if(a<mn)mn=a;}});return mn===Infinity?null:Math.round(mn);}catch(e){return null;}}
 /* ===== V3.100: Neon HTTP SQL (hemat egress Supabase) =====
@@ -9348,11 +9363,77 @@ async function _neonFetchBbFull(msBudget){
     return all.length ? all.map(_neonMapBb) : null;
   } catch(e){ return null; }
 }
+/* V3.107: Neon-first generik utk tabel lain (hemat egress Supabase).
+   - SELECT * terpaginasi (1000/halaman, kolom id ASC utk urutan sama dgn Supabase).
+   - tabel tanpa kolom 'id' (mis. kode_perkiraan) → neonQuery error → return null → fallback Supabase.
+   - TIDAK dipakai utk buku_besar (tetap lewat _neonFetchBbFull dgn kolom eksplisit + tipe pasti).
+   - Jika plb_read belum di-GRANT tabel tsb → HTTP 400 → null → fallback. Aman selama deploy. */
+async function _neonFetchTable(name, msBudget){
+  const deadline = Date.now() + (msBudget || 4000);
+  const all = []; let from = 0; const P = 1000;
+  try {
+    while (true){
+      const remain = deadline - Date.now();
+      if (remain <= 0) return null;
+      const rows = await neonQuery("SELECT * FROM " + name + " ORDER BY id ASC LIMIT 1000 OFFSET " + from, [], Math.min(remain, 9000));
+      if (!rows) return null;
+      if (!rows.length) break;
+      all.push(...rows);
+      if (rows.length < P) break;
+      from += P;
+    }
+    if (all.length) sbCacheSet(name, all);
+    return all.length ? all : null;
+  } catch(e){ return null; }
+}
 async function syncFromSupabase(forceRefresh=false){
   if (!IS_LIVE || !sb) return;
   let cacheHits=0, fetchMisses=0;
   const fetchTable = async (name) => {
     if (!forceRefresh) { const _c = sbCacheGet(name); if (_c) { cacheHits++; return _c; } }
+    // V3.107b: expired-cache count-check — cache kadaluarsa (TTL 10 mnt) TAPI data belum
+    // berubah? HEAD count (~200 byte) bandingkan dgn jumlah baris cache → pakai cache lama.
+    // Egress turun dr "full fetch tabel tiap 10 menit" ke "1 HEAD kecil per tabel".
+    // count > cache → fetch inkremental (id > maxId) saja; count < cache → full fetch (ada hapusan).
+    if (!forceRefresh && typeof _sbCountHead === "function") {
+      try {
+        const cnt = await _sbCountHead(name);
+        const c2 = sbCacheGetRaw(name);
+        if (cnt != null && c2 && c2.d && Array.isArray(c2.d) && c2.d.length) {
+          if (cnt === c2.d.length) { cacheHits++; return c2.d; }
+          if (cnt > c2.d.length) {
+            let maxId = 0;
+            for (const r of c2.d) { const v = Number(r && r.id) || 0; if (v > maxId) maxId = v; }
+            if (maxId > 0) {
+              const rows = []; const IPAGE = 1000; let ifrom = 0;
+              while (true) {
+                const { data, error } = await sb.from(name).select("*").gt("id", maxId).order("id", { ascending: true }).range(ifrom, ifrom + IPAGE - 1);
+                if (error) break;
+                if (!data || !data.length) break;
+                rows.push(...data);
+                if (data.length < IPAGE) break;
+                ifrom += IPAGE;
+              }
+              if (rows.length && c2.d.length + rows.length === cnt) {
+                const merged = c2.d.concat(rows);
+                sbCacheSet(name, merged); fetchMisses++;
+                return merged;
+              }
+            }
+          }
+          // count < cache (ada baris dihapus) → lanjut Neon/full fetch di bawah (correctness)
+        }
+      } catch(e){}
+    }
+    // V3.107: Neon-first utk semua tabel (hemat egress Supabase). plb_read (read-only)
+    // di-GRANT SELECT semua tabel publik lewat api/sync?token=..&action=grant_all.
+    // Neon gagal/tertolak (belum GRANT / sleep / timeout) → fallback Supabase di bawah. Aman.
+    // Catatan V3.107b: blok count-check di atas jalan PERTAMA — kalau cache masih valid
+    // count-nya, Neon bahkan tidak di-panggil (HEAD 200B lebih murah dari Neon query).
+    try {
+      const _nr = await _neonFetchTable(name, 4000);
+      if (_nr) { fetchMisses++; return _nr; }
+    } catch(e){}
     try {
       // V3.56: paginasi karena PostgREST cap default 1000 baris/permintaan.
       // Tanpa ini, tabel > 1000 baris (mis. buku_besar 1991) hanya terambil
@@ -9619,6 +9700,13 @@ async function syncFromSupabase(forceRefresh=false){
 
 window.addEventListener("DOMContentLoaded", () => {
   applyTheme();
+  // V3.107: cegah scroll-mouse ubah angka input rupiah (number) —
+  // kejadian umum: kursor di atas input, user scroll halaman → nilai naik/turun sendiri.
+  document.addEventListener("wheel", function(e){
+    const t = e.target;
+    if (t && t.tagName === "INPUT" && (t.type === "number")) e.preventDefault();
+  }, { passive: false });
+  // V3.107: spinner panah di input number juga disembunyikan via CSS (lihat blok input[type=number]).
   try{ if(localStorage.getItem("kp_side_collapsed")==="1") document.body.classList.add("side-collapsed"); }catch(e){}
   // V3.88: auto-fresh Belanja — interval 45s + refresh saat tab kembali fokus
   if(IS_LIVE){ _belanjaAutoTimer=setInterval(belanjaAutoTick, 45000); document.addEventListener("visibilitychange", function(){ if(!document.hidden) belanjaAutoTick(); }); }
@@ -9928,12 +10016,15 @@ function belanjaQ(s){ return "'"+String(s)+"'"; }
 function belanjaMk(tag,cls,html){ var e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
 function belanjaNormProduk(p){ var o=Object.assign({foto:null,diskon:0,promo:false,terlaris:false,desc:"",emoji:"\u{1F4E6}",hpp:0,min_stok:5,supplier:"",satuan:"pcs"},p); if(!o.hpp||o.hpp<=0){o.hpp=Math.round((Number(o.harga)||0)*0.8);} return o; }
 function belanjaProduk(){
+  // V3.107: urutkan abjad berdasarkan nama barang (A→Z) — berlaku di Katalog, Kasir/POS,
+  // Kelola Produk, Promosi (semua pemakai belanjaProduk()). locale "id" agar urutan Indonesia.
+  var byNama = function(a,b){ return String(a.nama||"").localeCompare(String(b.nama||""),"id"); };
   if (IS_LIVE){
     // V3.85: LIVE selalu pakai DB (liveBelanjaProduk), walau kosong. Sebelumnya kalau
     // DB kosong → fallback localStorage/default → tambah/edit hanya ke localStorage,
     // TIDAK sync ke DB/user lain. Sekarang admin lihat DB state asli + tambah produk
     // langsung ke server. Tambah hpp ke map (sebelumnya hilang saat edit di LIVE).
-    return (liveBelanjaProduk||[]).map(function(p){ return {id:p.id,nama:p.nama,kategori:p.kategori,harga:Number(p.harga)||0,hpp:Number(p.hpp)||0,stok:Number(p.stok)||0,satuan:p.satuan,emoji:p.emoji||"\u{1F4E6}",foto:p.foto_url||null,diskon:Number(p.diskon)||0,promo:!!p.promo,terlaris:!!p.terlaris,desc:p.deskripsi||""}; });
+    return (liveBelanjaProduk||[]).map(function(p){ return {id:p.id,nama:p.nama,kategori:p.kategori,harga:Number(p.harga)||0,hpp:Number(p.hpp)||0,stok:Number(p.stok)||0,satuan:p.satuan,emoji:p.emoji||"\u{1F4E6}",foto:p.foto_url||null,diskon:Number(p.diskon)||0,promo:!!p.promo,terlaris:!!p.terlaris,desc:p.deskripsi||""}; }).sort(byNama);
   }
   /* V3.74: LIVE tapi tabel belanja_produk kosong → pakai localStorage (edit/hapus persist).
      V3.75: bedakan "belum di-init" (key absent → seed default sekali) vs "user hapus semua"
@@ -9943,13 +10034,13 @@ function belanjaProduk(){
     if(r!==null){
       var a=JSON.parse(r);
       if(Array.isArray(a)){
-        if(a.length && typeof a[0].diskon==="undefined"){ localStorage.setItem("kp_belanja_produk",JSON.stringify(BELANJA_PRODUK_DEFAULT)); return BELANJA_PRODUK_DEFAULT.slice(); }
-        return a.map(belanjaNormProduk);
+        if(a.length && typeof a[0].diskon==="undefined"){ localStorage.setItem("kp_belanja_produk",JSON.stringify(BELANJA_PRODUK_DEFAULT)); return BELANJA_PRODUK_DEFAULT.slice().sort(byNama); }
+        return a.map(belanjaNormProduk).sort(byNama);
       }
     }
   }catch(e){}
   localStorage.setItem("kp_belanja_produk",JSON.stringify(BELANJA_PRODUK_DEFAULT));
-  return BELANJA_PRODUK_DEFAULT.slice();
+  return BELANJA_PRODUK_DEFAULT.slice().sort(byNama);
 }
 function belanjaProdukSave(a){ localStorage.setItem("kp_belanja_produk",JSON.stringify(a)); }
 function belanjaCartKey(){ return currentUser ? ("kp_belanja_cart_"+String(currentUser.id||currentUser.anggota_id||"anon")) : null; }
@@ -10770,7 +10861,8 @@ function belanjaPOSClear(){ _belanjaPOS=[]; }
 function belanjaAdminKasir(){
   var prods=belanjaProduk(); var cart=belanjaPOSCart();
   var q=(_belanjaState.posQ||"").toLowerCase();
-  var pick=prods.filter(function(p){return (Number(p.stok)||0)>0 && (!q||String(p.nama).toLowerCase().indexOf(q)>=0);}).slice(0,30);
+  var pick=prods.filter(function(p){return (Number(p.stok)||0)>0 && (!q||String(p.nama).toLowerCase().indexOf(q)>=0);}).slice(0,30)
+      .sort(function(a,b){ return String(a.nama||"").localeCompare(String(b.nama||""),"id"); }); // V3.107: urut abjad nama barang
   function k(){ return cart.reduce(function(s,it){return s+it.subtotal;},0); }
   var h='<h2 style="margin:0 0 4px">Kasir / POS</h2><p style="color:var(--muted);margin:0 0 12px;font-size:13px">Penjualan langsung di counter (tunai/QR) — stok langsung berkurang & tersimpan sebagai transaksi tipe POS.</p>';
   h+='<div style="display:flex;gap:14px;flex-wrap:wrap"><div class="card" style="flex:1;min-width:280px;padding:12px"><h3 style="margin:0 0 8px">Pilih Produk</h3><input class="inp" style="width:100%;margin-bottom:10px" placeholder="Cari produk…" value="'+escapeHtml(_belanjaState.posQ||"")+'" oninput="_belanjaState.posQ=this.value" onkeydown="if(event.key===\'Enter\')renderPage(\'belanja\')">';

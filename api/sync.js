@@ -184,6 +184,28 @@ async function deltaBukuBesarOnly(){
   return st;
 }
 
+/* V3.107: GRANT SELECT semua tabel publik Neon ke plb_read — supaya klien bisa baca
+   SEMUA tabel lewat Neon (hemat egress Supabase). Idempotent; hanya tabel yang ada. */
+async function grantAllReadonly(){
+  const st = { granted: [], skipped: [] };
+  const r = await neonSql("select table_name from information_schema.tables where table_schema='public' and table_type='BASE TABLE' order by 1", []);
+  const tables = r.map(x => x.table_name).filter(t => t !== "buku_besar" ? true : (st.granted.push("(sudah ada) buku_besar"), false));
+  for (const t of tables){
+    try {
+      await neonSql("GRANT SELECT ON public." + qi(t) + " TO plb_read");
+      st.granted.push(t);
+    } catch(e){
+      st.skipped.push(t + ": " + String(e && e.message || e).slice(0, 80));
+    }
+  }
+  // verifikasi: hitung tabel yang bisa dibaca plb_read
+  try {
+    const v = await neonSql("select count(*)::bigint as n from information_schema.role_table_grants where grantee='plb_read' and table_schema='public'", []);
+    st.total_grants = Number(v[0].n);
+  } catch(e){}
+  return st;
+}
+
 module.exports = async (req, res) => {
   const url = new URL(req.url, "http://x");
   const action = url.searchParams.get("action") || "sync";
@@ -205,6 +227,8 @@ module.exports = async (req, res) => {
     const out = { ts: new Date().toISOString(), action };
     if (out.action === "setup"){
       out.setup = await setupReadonly();
+    } else if (out.action === "grant_all"){
+      out.grant_all = await grantAllReadonly();
     } else if (out.action === "delta"){
       out.delta = await deltaBukuBesarOnly();
     } else {
