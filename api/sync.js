@@ -205,11 +205,14 @@ async function deltaBukuBesarOnly(){
    (cron penuh yang handle, 3 baris). */
 function _pkOf(t){
   if (t === "settings") return "key";
-  // chat_messages & profiles: PK uuid + created_at bisa seragam detik (duplicate key saat
-  // delta gt.created_at) → bedakan: tabel kecil append-only → full-refresh saja (correctness).
-  if (t === "chat_messages" || t === "profiles") return "full";
   return "id";
 }
+/* V3.110: delta by updated_at — EDIT baris lama ikut terkirim (bukan hanya baris baru).
+   Prasyarat (migrasi migration_delta_sync_v3110.sql, sudah diterapkan ke Supabase):
+   semua tabel punya kolom updated_at yang dibump trigger plb_touch tiap INSERT/UPDATE.
+   Watermark = max(updated_at) di Neon DIKURANGI 2 detik (anti-race: transaksi yang
+   tertulis <2 dtk sebelum pengukuran bisa punya ts lebih kecil → jangan terlewat).
+   Baris dihapus terdeteksi lewat count mismatch → full-refresh tabel itu saja. */
 async function plbSyncAll(){
   const st = {};
   const r = await neonSql("select table_name from information_schema.tables where table_schema='public' and table_type='BASE TABLE' order by 1", []);
@@ -217,45 +220,28 @@ async function plbSyncAll(){
   for (const t of tables){
     try {
       const pk = _pkOf(t);
-      let n1, mx;
-      if (pk === "full"){
-        // tabel append-only ber-PK uuid: delta by created_at rawan duplicate-key
-        // (timestamps seragam detik) → langsung full-refresh tabel kecil ini (6/16 baris).
-        const all = await supaFetchAll(t, null, null);
-        await neonSql("DELETE FROM " + qi(t));
-        await neonInsert(t, all, false);
-        const n2 = Number((await neonSql("select count(*)::bigint as n from " + qi(t)))[0].n);
-        const supaN = await supaCount(t);
-        st[t] = { ins: all.length, del: 0, full: true, neon: n2, supa: supaN, ok: n2 === supaN };
-        continue;
-      } else if (pk === "key"){
-        const c = await neonSql("select count(*)::bigint as n from " + qi(t));
-        n1 = Number(c[0].n || 0); mx = null;
-      } else {
-        const c = await neonSql("select count(*)::bigint as n, max(id) as mx from " + qi(t));
-        n1 = Number(c[0].n || 0); mx = c[0].mx;
+      // kolom updated_at ada di Neon? (mirror lama belum tentu punya — cek sekali per tabel)
+      const hasCol = await neonSql("select 1 from information_schema.columns where table_schema='public' and table_name=$1 and column_name='updated_at' limit 1", [t]);
+      if (!hasCol.length){
+        // mirror belum punya kolom tsb → tambah (text aman utk timestamptz input)
+        await neonSql("ALTER TABLE " + qi(t) + " ADD COLUMN IF NOT EXISTS updated_at timestamptz");
       }
+      // watermark: max(updated_at) Neon - 2 dtk (overlap anti-race)
+      const wm = await neonSql("select coalesce(max(updated_at), to_timestamp(0)) as mx from " + qi(t));
+      let wmS = (wm[0] && wm[0].mx) ? new Date(new Date(wm[0].mx).getTime() - 2000).toISOString() : "1970-01-01T00:00:00Z";
       const supaN = await supaCount(t);
+      let n1 = Number((await neonSql("select count(*)::bigint as n from " + qi(t)))[0].n);
       let ins = 0, del = 0;
-      if (pk === "key"){
-        // settings: upsert per baris (PK key) — kirim hanya key yang berbeda nilainya.
-        const rows = await supaFetchAll(t, null, null);
-        if (rows.length){
-          await ensurePk(t, "key");
-          ins = await neonInsert(t, rows, true, "key");
-          n1 = Number((await neonSql("select count(*)::bigint as n from " + qi(t)))[0].n);
-        }
-      } else if (mx !== null && mx !== undefined && String(mx) !== "null"){
-        const fresh = await supaFetchAll(t, [pk, "gt." + mx], null);
-        if (fresh.length){
-          await ensurePk(t, "id");
-          ins = await neonInsert(t, fresh, true, "id");
-          n1 = Number((await neonSql("select count(*)::bigint as n from " + qi(t)))[0].n);
-        }
+      const fresh = await supaFetchAll(t, ["updated_at", "gt." + wmS], null);
+      if (fresh.length){
+        if (pk === "id") await ensurePk(t, "id");
+        else if (pk === "key") await ensurePk(t, "key");
+        ins = await neonInsert(t, fresh, true, pk === "key" ? "key" : "id");
+        n1 = Number((await neonSql("select count(*)::bigint as n from " + qi(t)))[0].n);
       }
       if (n1 !== supaN){
-        // mismatch: baris dihapus di Supabase (n1>supaN) atau ada baris lama yg belum pernah
-        // tersalin (n1<supaN, mis. mirror belum dibuat) → full-refresh tabel ini saja.
+        // mismatch: baris dihapus di Supabase (n1>supaN) atau mirror belum pernah dibuat
+        // (n1<supaN) → full-refresh tabel ini saja (correctness, tetap hemat: tabel lain tidak).
         const all = await supaFetchAll(t, null, null);
         await neonSql("DELETE FROM " + qi(t));
         await neonInsert(t, all, false);
