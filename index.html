@@ -9318,9 +9318,29 @@ function neonTriggerSync(){
   _neonTrigAt = now;
   try { fetch("/api/sync?token=" + encodeURIComponent(NEON_TRIGGER_TOKEN) + "&action=delta").catch(function(){}); } catch(e){}
 }
+/* V3.108: circuit breaker Neon — 2 kegagalan beruntun → cooldown 10 menit.
+   Tanpa ini, Neon down = tiap tabel timeout 4 dtk (19 tabel ≈ 76 dtk gantung per sync).
+   Dengan breaker: gagal 2x → semua fetchTable loncat Neon langsung ke Supabase (instan).
+   Selama cooldown: 1x coba tiap 10 mnt (half-open) — kalau Neon pulih, breaker reset. */
+var _neonFailStreak = 0;
+var _neonOpenUntil = 0;
+function _neonBreakerGate(){
+  if (!_neonOpenUntil) return true;           // tertutup (sehat) — Neon boleh dipakai
+  if (Date.now() >= _neonOpenUntil){          // half-open: coba 1x apakah sudah pulih
+    _neonOpenUntil = 0; _neonFailStreak = 0;
+    return true;
+  }
+  return false;                                // open: loncat Neon, langsung Supabase
+}
+function _neonBreakerFail(){
+  _neonFailStreak++;
+  if (_neonFailStreak >= 2){ _neonOpenUntil = Date.now() + 10*60*1000; }
+}
+function _neonBreakerOk(){ _neonFailStreak = 0; _neonOpenUntil = 0; }
 function neonQuery(_sql, _params, _ms){
   if (!NEON_READ_URL || NEON_READ_URL.indexOf("__NEON") === 0) return Promise.resolve(null);
   const ms = _ms || 8000;
+  if (!_neonBreakerGate()) return Promise.resolve(null);
   return new Promise(function(resolve){
     let done = false;
     const finish = function(v){ if (!done){ done = true; resolve(v); } };
@@ -9332,13 +9352,14 @@ function neonQuery(_sql, _params, _ms){
       body: JSON.stringify({ query: _sql, params: _params || [] }),
       signal: ctl ? ctl.signal : undefined
     }).then(function(r){
-      if (!r.ok) { clearTimeout(tid); return finish(null); }
+      if (!r.ok) { clearTimeout(tid); _neonBreakerFail(); return finish(null); }
       r.json().then(function(j){
         clearTimeout(tid);
         try { localStorage.setItem("neonWarmUntil", String(Date.now() + 4*60*1000)); } catch(e){}
+        _neonBreakerOk();
         finish((j && j.rows) ? j.rows : null);
-      }).catch(function(){ clearTimeout(tid); finish(null); });
-    }).catch(function(){ clearTimeout(tid); finish(null); });
+      }).catch(function(){ clearTimeout(tid); _neonBreakerFail(); finish(null); });
+    }).catch(function(){ clearTimeout(tid); _neonBreakerFail(); finish(null); });
   });
 }
 function _neonMapBb(b){
