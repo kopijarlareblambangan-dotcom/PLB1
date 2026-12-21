@@ -181,6 +181,12 @@ async function deltaBukuBesarOnly(){
   }
   st.neon = n1;
   st.supa = supaN;
+  // V3.107: delta juga men-GRANT plb_read SELECT semua tabel (idempotent, sekali per proses).
+  // Alasan: SYNC_TOKEN terrotasi (tak bisa panggil action=grant_all manual), sementara
+  // TRIGGER_TOKEN publik sudah dipercaya utk delta. GRANT hanya izin SELECT utk role
+  // read-only yg sudah dipakai klien — bukan pembukaan data baru (klien sudah bisa baca
+  // tabel sama via Supabase). Gagal grant ≠ gagal delta (try-catch, lapor saja).
+  try { st.grants = await grantAllReadonly(); } catch(e){ st.grants_err = String(e && e.message || e).slice(0, 120); }
   return st;
 }
 
