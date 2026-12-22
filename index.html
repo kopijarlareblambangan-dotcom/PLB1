@@ -968,7 +968,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:v
       <div id="loginError" style="color:var(--danger);font-size:13px;margin-bottom:10px"></div>
       <button class="btn btn-primary" style="width:100%" id="loginBtn" onclick="login()">Masuk</button>
       <div id="toggleSignup" style="margin-top:10px">
-        <button type="button" class="btn btn-ghost" style="width:100%" onclick="toggleSignupMode(true)">Daftar</button>
+        <button type="button" class="btn btn-primary" style="width:100%;background:var(--primary);color:#fff" onclick="toggleSignupMode(true)">Daftar</button>
       </div>
       <div style="margin-top:8px;text-align:center;font-size:13px" id="lupaPassLink">
         <a href="#" onclick="openLupaSandi();return false" style="font-weight:600">Lupa kata sandi?</a>
@@ -1230,6 +1230,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:v
   <div class="chat-quick">
     <button onclick="chatQuick('jam kerja')">&#128336; Jam Kerja</button>
     <button onclick="chatQuick('simpanan')">&#128176; Simpanan</button>
+    <button onclick="chatQuick('tabungan')">&#127974; Tabungan</button>
     <button onclick="chatQuick('pinjaman')">&#128179; Pinjaman</button>
     <button onclick="chatQuick('usaha')">&#127978; Usaha</button>
     <button onclick="chatQuick('kontak')">&#128205; Kontak</button>
@@ -1599,7 +1600,7 @@ function toggleSignupMode(signup){
   $("loginBtn").setAttribute("onclick", isSignup ? "signup()" : "login()");
   $("toggleSignup").innerHTML = isSignup
     ? '<button type="button" class="btn btn-ghost" style="width:100%" onclick="toggleSignupMode(false)">Masuk</button>'
-    : '<button type="button" class="btn btn-ghost" style="width:100%" onclick="toggleSignupMode(true)">Daftar</button>';
+    : '<button type="button" class="btn btn-primary" style="width:100%;background:var(--primary);color:#fff" onclick="toggleSignupMode(true)">Daftar</button>';
   const lp = $("lupaPassLink"); if (lp) lp.style.display = isSignup ? "none" : "";
   $("loginError").textContent = "";
   if (!isSignup){ signupFotoData = null; signupSigData = null; const pv = $("loginFotoPreview"); if (pv){ pv.style.display="none"; pv.src=""; } const fi = $("loginFoto"); if (fi) fi.value=""; const sp = $("loginSigPreview"); if (sp){ sp.style.display="none"; sp.src=""; } }
@@ -3687,7 +3688,7 @@ function renderRiwayatSimpananWajib(){
     '</tbody></table></div>';
 }
 let bbFilterTahun = new Date().getFullYear();
-let bbFilterBulan = "";
+let bbFilterBulan = BULAN_ID[new Date().getMonth()]; // V3.115: default bulan berjalan (bukan semua bulan)
 let bbFilterKB = "";
 /* ===== V3.60.4: Admin bulk-delete Buku Besar + Export riwayat BB ===== */
 function bbFilteredRows(){
@@ -6901,6 +6902,7 @@ const CHAT_KB = [
   {kw:["jam kerja","jam buka","jam operasional","buka","tutup","kapan","libur"], a:"&#128336; <b>Jam kerja koperasi: Senin&ndash;Jumat, 08.00&ndash;16.00 WIB.</b> Sabtu, Minggu &amp; hari libur tutup. Untuk urusan mendesak di luar jam kerja, silakan chat WhatsApp "+CHAT_WA_LABEL+"."},
   {kw:["simpanan pokok","pokok"], a:"&#128176; <b>Simpanan Pokok Rp 250.000</b> &mdash; dibayar sekali saat menjadi anggota. Modal dasar keanggotaan yang tidak dapat dicairkan selama menjadi anggota."},
   {kw:["simpanan wajib","wajib","simjib","iuran"], a:"&#128176; <b>Simpanan Wajib (SIMJIB)</b> dibayar bulanan oleh anggota aktif. Total Simpanan Wajib per Jun 2026 mencapai <b>Rp 555.293.000</b>. Besaran iuran mengikuti ketentuan AD/ART."},
+  {kw:["tabungan","saldo tabungan","setor","menabung","pencairan","ambil uang"], a:"&#127974; <b>Tabungan Anggota</b>: ajukan rekening lewat menu <b>Tabungan &rarr; Pengajuan</b> (alur: anggota mengajukan &rarr; Manager menyetujui &rarr; Bendahara mengaktifkan). Setoran bisa <b>cash, transfer bank, atau potong gaji</b>; saldo &amp; riwayat setoran tampil di menu <b>Tabungan</b>. Pengambilan dana diajukan lewat <b>Pencairan</b>."},
   {kw:["pinjaman","kredit","meminjam","utang","anjungan","pinjam"], a:"&#128179; Pinjaman 3 kategori: <b>Anggota</b> (karyawan aktif), <b>TAD</b> (tenaga tidak langsung), <b>Khusus</b>. Pengajuan via menu <b>Blanko Pinjaman</b>. Persyaratan: anggota aktif, simpanan lancar, slip gaji/anjungan."},
   {kw:["ppob","pln","pdam","bpjs","pulsa","tagihan","token"], a:"&#9889; Unit PPOB: pembayaran tagihan <b>PLN, PDAM, BPJS, internet</b> + penjualan pulsa &amp; token listrik. Pendapatan PPOB Jan&ndash;Jun 2026: Rp 20.667.657. Datang langsung ke kantor pada jam kerja."},
   {kw:["sembako","swalayan","toko","belanja","setoko","kebutuhan pokok"], a:"&#128722; Toko Sembako/Swalayan: kebutuhan pokok harga koperasi. Belanja online via <a href='https://setoko.co/koperlin' target='_blank' rel='noopener' style='color:var(--primary);font-weight:600'>setoko.co/koperlin</a>. Pendapatan Sembako Jan&ndash;Jun 2026: Rp 2.380.300."},
