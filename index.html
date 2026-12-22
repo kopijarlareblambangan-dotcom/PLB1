@@ -2280,7 +2280,7 @@ function pageAnggota(){
           <div class="stat-card"><div class="stat-icon green"></div><div><div class="val">${fmtIDR(totalPokok)}</div><div class="lbl">Total Simpanan Pokok</div></div></div>
           <div class="stat-card"><div class="stat-icon yellow"></div><div><div class="val">${fmtIDR(totalWajib)}</div><div class="lbl">Total Simpanan Wajib</div></div></div>
         </div>
-        ${canManage ? `<div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn btn-success btn-sm" onclick="addAnggota()">+ Tambah Anggota</button>${isAdmin()?piiToggleBtn('No. HP'):''}${isAdmin()?`<span style="flex:1"></span><button class="btn btn-blue btn-sm" onclick="exportAnggota('xlsx')">⬇ Export Excel</button><button class="btn btn-danger btn-sm" onclick="exportAnggota('pdf')">⬇ Export PDF (dgn TTD)</button>`:''}</div>` : ""}
+        ${canManage ? `<div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn btn-success btn-sm" onclick="addAnggota()">+ Tambah Anggota</button>${isAdmin()?piiToggleBtn('No. HP'):''}${isAdmin()?`<span style="flex:1"></span><button class="btn btn-blue btn-sm" onclick="exportAnggota('xlsx')">Export Excel</button><button class="btn btn-danger btn-sm" onclick="exportAnggota('pdf')">Export PDF</button>`:''}</div>` : ""}
         <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn btn-ghost btn-sm" onclick="anggotaDetail=!anggotaDetail;renderPage('anggota')">${anggotaDetail?'Sembunyikan Detail':'Tampilkan Detail'}</button><span style="font-size:12px;color:var(--muted)">${anggotaDetail?'Semua kolom':'Foto · Nama · ID · Jabatan'}</span></div>
         <button class="btn btn-primary btn-sm" id="btnAgg" onclick="lazyShow('btnAgg','boxAgg',window._aggDaftar)">Tampilkan Daftar Anggota</button>
         <div id="boxAgg" style="margin-top:10px"></div>
@@ -2518,7 +2518,7 @@ function pageInput(){
         </div>
         <div class="card" style="margin-top:14px">
           <h3>Riwayat Transaksi Buku Besar</h3>
-          <div id="riwayatBBWrap"><button class="btn btn-primary btn-sm" id="btnRiwBB" onclick="lazyShow('btnRiwBB','boxbtnRiwBB',renderRiwayatBukuBesar)">Tampilkan Riwayat Buku Besar</button><div id="boxbtnRiwBB" style="margin-top:10px"></div></div>
+          <div id="riwayatBBWrap">${renderRiwayatBukuBesar()}</div>
         </div>
       </div>
 
@@ -2761,7 +2761,7 @@ async function submitBukuBesar(e){
   }
   await saveRecord("buku_besar", data, "Buku Besar");
   f.reset();
-  var _w=document.getElementById("boxbtnRiwBB"); if(_w && _w.innerHTML.trim()){ _w.innerHTML=renderRiwayatBukuBesar(); }
+  var _w=document.getElementById("riwayatBBWrap"); if(_w){ _w.innerHTML=renderRiwayatBukuBesar(); }
 }
 
 async function submitSHU(e){
@@ -11457,6 +11457,11 @@ async function sendBlastChat(){
         console.warn("[PWA] SW registration failed:", err);
       });
     });
+    // V3.114: util hapus cache gambar permanen bila perlu (dari console: KPIJAR_CLEAR_IMG_CACHE())
+    window.KPIJAR_CLEAR_IMG_CACHE = function(){
+      if (navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage("CLEAR_IMG_CACHE");
+      else if (window.caches && caches.delete) caches.delete("kpijar-img-forever").catch(()=>{});
+    };
   }
 })();
 </script>
