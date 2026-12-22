@@ -244,14 +244,14 @@ section.page.active{display:block;animation:pageIn .35s var(--ease);overflow-x:h
 .table-wrap thead th .tbl-sort button:hover{background:rgba(255,255,255,.30)}
 .table-wrap thead th .tbl-sort button.active{background:var(--accent);border-color:var(--accent);color:var(--primary-dark)}
 .table-wrap thead th[colspan] .tbl-sort{display:none}
-table{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
 th{
-  background:var(--primary-dark);color:#fff;text-align:left;padding:12px 14px;font-weight:700;font-size:12.5px;
+  background:var(--primary-dark);color:#fff;text-align:left;padding:8px 10px;font-weight:700;font-size:12px;
   letter-spacing:.01em;white-space:nowrap;border-bottom:2px solid var(--accent)
 }
 th:first-child{border-top-left-radius:calc(var(--r-lg) - 1px)}
 th:last-child{border-top-right-radius:calc(var(--r-lg) - 1px)}
-td{padding:10px 14px;border-bottom:1px solid color-mix(in srgb,var(--border) 70%,transparent);white-space:nowrap;vertical-align:middle}
+td{padding:7px 10px;border-bottom:1px solid color-mix(in srgb,var(--border) 70%,transparent);white-space:nowrap;vertical-align:middle}
 tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--light) 70%,var(--card))}
 tbody tr:hover td{background:color-mix(in srgb,var(--accent) 16%,var(--card))}
 tbody tr:last-child td{border-bottom:none}
@@ -325,7 +325,7 @@ input[type=file]::file-selector-button{margin-right:12px;border:none;border-radi
 input:focus,select:focus,textarea:focus{outline:none;border-color:var(--primary-light);background:var(--card);box-shadow:0 0 0 4px color-mix(in srgb,var(--primary-light) 18%,transparent)}
 input::placeholder,textarea::placeholder{color:var(--muted);opacity:.75}
 input:disabled,select:disabled{opacity:.65;cursor:not-allowed}
-.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
 .form-row{display:flex;gap:10px;flex-wrap:wrap}
 
 /* ============================ Modal ============================ */
@@ -473,7 +473,7 @@ footer a:hover{color:var(--accent);text-decoration:none}
 .chat-wa-foot a:hover,.chat-wa-btn:hover{background:#1da851;transform:translateY(-1px);text-decoration:none}
 
 /* ============================ Chat anggota (halaman admin) ============================ */
-.ca-wrap{display:grid;grid-template-columns:350px 1fr;gap:18px}
+.ca-wrap{display:grid;grid-template-columns:300px 1fr;gap:14px}
 .ca-list-col,.ca-conv{border:1px solid var(--border);border-radius:var(--r-lg);background:var(--card);display:flex;flex-direction:column;height:74vh;overflow:hidden;box-shadow:var(--shadow-1)}
 .ca-list{flex:1;overflow-y:auto}
 .ca-member-bar{padding:12px 14px;border-bottom:1px solid var(--border);background:color-mix(in srgb,var(--primary) 4%,var(--card));flex-shrink:0}
@@ -811,7 +811,6 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:v
 .ca-blast-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 14px;background:linear-gradient(135deg,color-mix(in srgb,var(--primary) 10%,var(--card)) 0%,var(--card) 100%);border:1px solid var(--border);border-radius:12px;margin-bottom:14px}
 .ca-blast-bar .blast-icon{font-size:18px;line-height:1}
 .ca-blast-bar .blast-title{font-weight:700;font-size:14px;color:var(--primary-dark)}
-.ca-blast-bar .blast-sub{font-size:12px;color:var(--muted);margin-top:1px}
 #blastModal .modal{max-width:560px}
 #blastModal textarea{width:100%;min-height:120px;resize:vertical;padding:10px 12px;border:1px solid var(--border);border-radius:10px;font:inherit;font-size:14px;line-height:1.5}
 #blastModal textarea:focus{outline:2px solid color-mix(in srgb,var(--primary-light) 55%,transparent);border-color:var(--primary-light)}
@@ -1033,7 +1032,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:v
         <button class="btn btn-ghost" style="flex:1" onclick="closeEditUser()">Batal</button>
         <button class="btn btn-success" style="flex:1" onclick="saveUser()">Simpan Perubahan</button>
       </div>
-      <p style="font-size:12px;color:var(--muted);margin-top:12px">Peran menentukan menu &amp; hak akses pengguna. Perubahan langsung tersimpan ke tabel <code>profiles</code> Supabase.</p>
+      <p style="font-size:12px;color:var(--muted);margin-top:12px">Peran menentukan menu &amp; hak akses pengguna.</p>
     </div>
   </div>
 </div>
@@ -6636,13 +6635,13 @@ function pageAdmin(){
           <table>
             <thead><tr><th>Fitur</th><th>Anggota</th><th>Pengurus</th><th>Pengawas</th><th>Bendahara</th><th>Admin</th></tr></thead>
             <tbody>
-              <tr><td>Lihat Profil &amp; Visi-Misi</td><td></td><td></td><td></td><td></td><td></td></tr>
-              <tr><td>Lihat Laporan Keuangan</td><td></td><td></td><td></td><td></td><td></td></tr>
-              <tr><td>Lihat Data Anggota (semua)</td><td>(diri sendiri)</td><td></td><td></td><td></td><td></td></tr>
-              <tr><td>Input Laporan Keuangan</td><td></td><td></td><td></td><td></td><td></td></tr>
-              <tr><td>Input Kegiatan/Pengumuman</td><td></td><td></td><td></td><td></td><td></td></tr>
-              <tr><td>Kelola Pengguna</td><td></td><td></td><td></td><td></td><td></td></tr>
-              <tr><td>Konfigurasi Sistem</td><td></td><td></td><td></td><td></td><td></td></tr>
+              <tr><td>Lihat Profil &amp; Visi-Misi</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td></tr>
+              <tr><td>Lihat Laporan Keuangan</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td></tr>
+              <tr><td>Lihat Data Anggota (semua)</td><td>❌ (diri sendiri)</td><td>✅</td><td>❌</td><td>✅</td><td>✅</td></tr>
+              <tr><td>Input Laporan Keuangan</td><td>❌</td><td>❌</td><td>❌</td><td>✅</td><td>✅</td></tr>
+              <tr><td>Input Kegiatan/Pengumuman</td><td>❌</td><td>✅</td><td>❌</td><td>❌</td><td>✅</td></tr>
+              <tr><td>Kelola Pengguna</td><td>❌</td><td>❌</td><td>❌</td><td>❌</td><td>✅</td></tr>
+              <tr><td>Konfigurasi Sistem</td><td>❌</td><td>❌</td><td>❌</td><td>❌</td><td>✅</td></tr>
             </tbody>
           </table>
         </div>
@@ -6657,7 +6656,7 @@ function pageAdmin(){
       </div>
       <div class="card" style="margin-top:16px">
         <h3>Pengaturan AI (Shared)</h3>
-        <p style="font-size:13px;color:var(--muted);margin-bottom:12px">API key &amp; model yang diatur di sini dipakai bersama oleh <strong>semua anggota</strong>. Anggota cukup klik <b>Evaluasi AI</b> di Beranda/Laporan tanpa perlu set key sendiri.<br>Status: <b>${geminiKey()?'Shared key terpasang':'Belum diatur'}</b>${SHARED_GEMINI_MODEL?' · model: '+escapeHtml(geminiModelLabel()):''}.</p>
+        <p style="font-size:13px;color:var(--muted);margin-bottom:12px">Status: <b>${geminiKey()?'Shared key terpasang':'Belum diatur'}</b>${SHARED_GEMINI_MODEL?' · model: '+escapeHtml(geminiModelLabel()):''}.</p>
         <div class="form-grid">
           <div class="form-group">
             <label>Model AI</label>
@@ -6669,7 +6668,7 @@ function pageAdmin(){
               <input type="password" id="adm_ai_key" value="${geminiKey()?escapeHtml(geminiKey()):''}" placeholder="AIza… (ketik untuk mengganti key)" style="flex:1" autocomplete="off" spellcheck="false">
               <button class="btn btn-ghost btn-sm" type="button" onclick="toggleAdmAiKey(this)"></button>
             </div>
-            <small style="color:var(--muted);display:block;margin-top:4px">${geminiKey()?'<b>Key sudah tersimpan permanen</b> — terisi di kolom (bertanda titik). Klik untuk melihat, atau hapus isian &amp; ketik yang baru lalu Simpan untuk mengganti.':'Belum ada key tersimpan. Dapatkan gratis di <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio → API Key</a>.'}</small>
+            <small style="color:var(--muted);display:block;margin-top:4px">${geminiKey()?'Key tersimpan — ketik baru lalu Simpan untuk mengganti.':'Belum ada key. Dapatkan gratis di <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio</a>.'}</small>
           </div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
@@ -7111,20 +7110,17 @@ function setupMemberChatSub(){
   const email = currentUser.email;
   memberChatSub = sb.channel("member-chat-"+email.replace(/[^a-z0-9]/gi,"")+"-"+Date.now())
     .on("postgres_changes",{event:"INSERT",schema:"public",table:"chat_messages",filter:"thread_id=eq."+email},payload=>{
-      // V3.112: terima balasan dari staf peran APA PUN (pengurus/bendahara/admin…), bukan hanya 'admin'.
+      // V3.113: terima balasan dari staf peran APA PUN (pengurus/bendahara/admin…), label cukup "Admin".
       // Pesan sendiri (member) diabaikan; kode peran lama 'admin' tetap lolos.
       const m=payload.new; if (!m || m.sender==="member" || m.sender===currentUser.role) return;
       if (shownMemberMsgIds.has(m.id)) return; shownMemberMsgIds.add(m.id);
-      // tampilkan peran & nama penjawab sebenarnya
-      const roleTag = PERAN_SISTEM.some(p=>p.v===m.sender) ? roleLabelOf(m.sender) : "Admin";
-      const staffName = (m.nama && String(m.nama).trim()) ? m.nama : roleTag;
-      chatPush("bot","<b>"+escapeHtml(roleTag)+" &middot; "+escapeHtml(staffName)+":</b> "+escapeHtml(m.body));
+      chatPush("bot","<b>Admin:</b> "+escapeHtml(m.body));
       const p=document.getElementById("chatPanel");
       if (p && !p.classList.contains("open")){
         const f=$("chatFab"); if(f) f.classList.add("pulse");
         const b=$("chatBadge"); if(b){ b.style.display="block"; b.textContent=String((parseInt(b.textContent||"0")||0)+1); }
       }
-      toast(roleTag+" membalas chat Anda.","info");
+      toast("Admin membalas chat Anda.","info");
     }).subscribe();
 }
 
@@ -7133,14 +7129,12 @@ async function showRecentAdminReplies(){
   try {
     const { data } = await sb.from("chat_messages").select("id,body,created_at,sender,nama").eq("thread_id",currentUser.email).gte("created_at",oneYearAgoISO()).order("created_at",{ascending:true}).limit(30);
     if (!data) return;
-    // V3.112: tampilkan 5 balasan staf terakhir dari peran apa pun (bukan hanya 'admin')
+    // V3.113: tampilkan 5 balasan staf terakhir dari peran apa pun, label cukup "Admin"
     const adminMsgs = data.filter(m=>m.sender!=="member").slice(-5);
     adminMsgs.forEach(m=>{
       if (shownMemberMsgIds.has(m.id)) return;
       shownMemberMsgIds.add(m.id);
-      const roleTag = PERAN_SISTEM.some(p=>p.v===m.sender) ? roleLabelOf(m.sender) : "Admin";
-      const staffName = (m.nama && String(m.nama).trim()) ? m.nama : roleTag;
-      chatPush("bot","<b>"+escapeHtml(roleTag)+" &middot; "+escapeHtml(staffName)+":</b> "+escapeHtml(m.body));
+      chatPush("bot","<b>Admin:</b> "+escapeHtml(m.body));
     });
   } catch(e){}
 }
@@ -7190,12 +7184,11 @@ async function cleanupOldChat(){
 function pageChatAnggota(){
   if (!canManageChat()) return pageGate("Chat Anggota","Halaman ini khusus untuk <b>Admin &amp; Bendahara</b>.");
   return `<section class="page active">
-    <h2><span class="chat-ic"></span> Chat Anggota <span style="font-size:11px;color:var(--muted);font-weight:400;border:1px solid var(--border);border-radius:6px;padding:1px 6px;margin-left:6px">v3.61</span></h2>
+    <h2><span class="chat-ic"></span> Chat Anggota</h2>
     <div class="ca-blast-bar">
       <span class="blast-icon">&#128227;</span>
       <div style="flex:1;min-width:0">
         <div class="blast-title">Blast Chat ke Anggota</div>
-        <div class="blast-sub">Kirim satu pesan ke banyak anggota sekaligus (semua / per peran / per pekerjaan). Pesan muncul di chat masing-masing anggota.</div>
       </div>
       <button class="btn btn-primary btn-sm" onclick="openBlastModal()">&#128227; Blast Chat</button>
     </div>
@@ -10198,14 +10191,11 @@ function belanjaHeroHTML(){
   var produk=belanjaProduk();
   var promoN=produk.filter(function(p){return p.promo||(Number(p.diskon)||0)>0;}).length;
   var larisN=produk.filter(function(p){return p.terlaris;}).length;
-  var liveStokBadge = (IS_LIVE && liveBelanjaProduk && liveBelanjaProduk.length)
-    ? '<span class="hs hs-live" title="Stok &amp; harga diambil langsung dari server koperasi — terupdate setiap kali Anda buka menu belanja atau setelah pesanan diproses">Stok live</span>'
-    : '';
   return '<div class="belanja-hero"><div class="hero-inner"><div class="hero-txt">'
     + '<div class="hero-eyebrow">Minimarket Koperasi Pijar Lare Blambangan</div>'
     + '<div class="hero-title">Belanja Kebutuhan Pokok, Harga Koperasi</div>'
-    + '<div class="hero-sub">Sembako, minuman & kebutuhan rumah — bayar potong tabungan/gaji atau ambil di kantor. Setiap transaksi selesai otomatis tercatat di Buku Besar koperasi.</div>'
-    + '<div class="hero-stats"><span class="hs">'+produk.length+' produk</span>'+(promoN?'<span class="hs hs-promo">'+promoN+' promo</span>':'')+(larisN?'<span class="hs hs-laris">'+larisN+' terlaris</span>':'')+liveStokBadge+'</div>'
+    + '<div class="hero-sub">Sembako, minuman & kebutuhan rumah — bayar potong tabungan/gaji atau ambil di kantor.</div>'
+    + '<div class="hero-stats"><span class="hs">'+produk.length+' produk</span>'+(promoN?'<span class="hs hs-promo">'+promoN+' promo</span>':'')+(larisN?'<span class="hs hs-laris">'+larisN+' terlaris</span>':'')+'</div>'
     + '</div><div class="hero-emoji"></div></div></div>';
 }
 function belanjaKatalogHTML(){
