@@ -5218,6 +5218,7 @@ function pageTabunganPengajuan(){
     if (stFlow === "pengajuan" && isMgr) aksi.push('<button class="btn btn-success btn-sm" onclick="_tgApproveMgrPengajuan(\''+escapeHtml(r.id)+'\')">Setujui (Manager)</button>');
     if (stFlow === "disetujui_manager" && isBend) aksi.push('<button class="btn btn-primary btn-sm" onclick="_tgApproveBendPengajuan(\''+escapeHtml(r.id)+'\')">Setujui (Bendahara) → Aktif</button>');
     if ((stFlow === "pengajuan" || stFlow === "disetujui_manager") && (isMgr || isBend)) aksi.push('<button class="btn btn-danger btn-sm" onclick="_tgRejectPengajuan(\''+escapeHtml(r.id)+'\')">Tolak</button>');
+    if (stFlow !== "aktif" && (isMgr || isBend)) aksi.push('<button class="btn btn-del btn-sm" onclick="_tgHapusPengajuan(\''+escapeHtml(r.id)+'\')">Hapus</button>'); // V3.116: hapus permanen (Admin/Manager/Bendahara)
     if (stFlow === "aktif" && isMgr) aksi.push('<button class="btn btn-primary btn-sm" onclick="_menuTab.tabungan=\'setoran\';_tgSetorRek=\''+escapeHtml(r.id)+'\';renderPage(\'tabungan\')">Setor Manual</button>');
     if (stFlow === "aktif") aksi.push('<button class="btn btn-ghost btn-sm" onclick="_tgAjukanCair(\''+escapeHtml(r.id)+'\')">Ajukan Pencairan</button>');
     return '<div class="card" style="text-align:left">'
@@ -5305,7 +5306,7 @@ function pageTabunganSetoran(){
       ${nPending ? '<div class="card" style="margin-top:14px;border-left:4px solid #f59e0b"><b>'+nPending+' setoran PENDING</b> menunggu imputan Bendahara → pindah ke tab <b>Imputan</b> untuk posting ke Buku Besar.</div>' : ''}
       <div class="card" style="margin-top:14px">
         <h3>Riwayat Setoran</h3>
-        ${riwayat.length ? '<div class="table-wrap"><table class="table-fin"><thead><tr><th>Tanggal</th><th>Anggota</th><th>Jenis</th><th class="num">Jumlah</th><th>Metode</th><th>Status</th><th>Ket</th></tr></thead><tbody>'+riwayat.map(s=>{const r=tabunganRekeningRows().find(x=>String(x.id)===String(s.rekening_id));const imputed=!!s.jurnal_id;return '<tr><td>'+fmtTgl(s.tanggal)+'</td><td>'+escapeHtml(s.anggota_id)+'</td><td>'+escapeHtml(r?_tgJenisLabel(r.jenis):"-")+'</td><td class="num">'+fmtIDR(s.jumlah)+'</td><td>'+escapeHtml(s.metode||"-")+'</td><td>'+(imputed?'<span class="badge badge-success">Terimput</span>':'<span class="badge" style="background:#f59e0b;color:#fff">Pending</span>')+'</td><td style="font-size:12px;color:var(--muted)">'+escapeHtml(s.keterangan||"")+'</td></tr>';}).join("")+'</tbody></table></div>' : '<p style="color:var(--muted)">Belum ada setoran.</p>'}
+        ${riwayat.length ? '<div class="table-wrap"><table class="table-fin"><thead><tr><th>Tanggal</th><th>Anggota</th><th>Jenis</th><th class="num">Jumlah</th><th>Metode</th><th>Status</th><th>Ket</th><th>Aksi</th></tr></thead><tbody>'+riwayat.map(s=>{const r=tabunganRekeningRows().find(x=>String(x.id)===String(s.rekening_id));const imputed=!!s.jurnal_id;return '<tr><td>'+fmtTgl(s.tanggal)+'</td><td>'+escapeHtml(s.anggota_id)+'</td><td>'+escapeHtml(r?_tgJenisLabel(r.jenis):"-")+'</td><td class="num">'+fmtIDR(s.jumlah)+'</td><td>'+escapeHtml(s.metode||"-")+'</td><td>'+(imputed?'<span class="badge badge-success">Terimput</span>':'<span class="badge" style="background:#f59e0b;color:#fff">Pending</span>')+'</td><td style="font-size:12px;color:var(--muted)">'+escapeHtml(s.keterangan||"")+'</td><td>'+(imputed?'-':'<button class="btn btn-del btn-sm" onclick="_tgHapusSetoran(\''+escapeHtml(s.id)+'\')">Hapus</button>')+'</td></tr>';}).join("")+'</tbody></table></div>' : '<p style="color:var(--muted)">Belum ada setoran.</p>'}
       </div>
     </div>
   </section>`;
@@ -5486,6 +5487,46 @@ async function _tgRejectPengajuan(id){
   renderPage("tabungan");
 }
 
+/* ===== V3.116: hapus permanen pengajuan tabungan (Admin/Manager/Bendahara) ===== */
+async function _tgHapusPengajuan(id){
+  if (!currentUser || !["manager","bendahara","admin"].includes(currentUser.role)) { toast("Hanya Admin/Manager/Bendahara yang bisa menghapus pengajuan.","error"); return; }
+  const rek = tabunganRekeningRows().find(x=>String(x.id)===String(id));
+  if (!rek) { toast("Pengajuan tidak ditemukan.","error"); return; }
+  if (rek.status === "aktif") { toast("Rekening sudah AKTIF — tidak bisa dihapus agar saldo & riwayat tabungan tetap konsisten.","error",9000); return; }
+  if (!confirm("HAPUS PERMANEN pengajuan tabungan #"+id+" ("+(rek.nama||rek.anggota_id)+")?\nTindakan ini tidak bisa dibatalkan.")) return;
+  if (IS_LIVE && sb) {
+    const { error } = await sb.from("tabungan_rekening").delete().eq("id", id);
+    if (error) { toast("Gagal hapus: "+error.message+(String(error.code)==="42501"?" — RLS menolak: tambahkan policy DELETE utk manager/bendahara/admin pada tabel tabungan_rekening.":""),"error",9000); return; }
+    liveTabunganRekening = liveTabunganRekening.filter(x=>String(x.id)!==String(id));
+    toast("Pengajuan #"+id+" dihapus permanen.","success");
+  } else {
+    const arr = loadArr("demo_tabungan_rekening").filter(x=>String(x.id)!==String(id));
+    localStorage.setItem("demo_tabungan_rekening", JSON.stringify(arr));
+    toast("(Demo) Pengajuan #"+id+" dihapus.","success");
+  }
+  renderPage("tabungan");
+}
+
+/* ===== V3.116: hapus setoran Manager yang belum diimput (Admin/Manager/Bendahara) ===== */
+async function _tgHapusSetoran(id){
+  if (!currentUser || !["manager","bendahara","admin"].includes(currentUser.role)) { toast("Hanya Admin/Manager/Bendahara yang bisa menghapus setoran.","error"); return; }
+  const s = tabunganSetoranRows().find(x=>String(x.id)===String(id));
+  if (!s) { toast("Setoran tidak ditemukan.","error"); return; }
+  if (s.jurnal_id) { toast("Setoran sudah diimput ke Buku Besar (no_bukti "+s.jurnal_id+") — tidak bisa dihapus agar jurnal tetap konsisten.","error",9000); return; }
+  if (!confirm("HAPUS PERMANEN setoran #"+id+" ("+fmtIDR(s.jumlah)+", "+(s.anggota_id||"")+")?\nTindakan ini tidak bisa dibatalkan.")) return;
+  if (IS_LIVE && sb) {
+    const { error } = await sb.from("tabungan_setoran").delete().eq("id", id);
+    if (error) { toast("Gagal hapus: "+error.message+(String(error.code)==="42501"?" — RLS menolak: tambahkan policy DELETE utk manager/bendahara/admin pada tabel tabungan_setoran.":""),"error",9000); return; }
+    liveTabunganSetoran = liveTabunganSetoran.filter(x=>String(x.id)!==String(id));
+    toast("Setoran #"+id+" dihapus permanen.","success");
+  } else {
+    const arr = loadArr("demo_tabungan_setoran").filter(x=>String(x.id)!==String(id));
+    localStorage.setItem("demo_tabungan_setoran", JSON.stringify(arr));
+    toast("(Demo) Setoran #"+id+" dihapus.","success");
+  }
+  renderPage("tabungan");
+}
+
 /* --- Handler: setor tabungan (V3.69: Manager catat PENDING — TIDAK langsung ke Buku Besar) ---
    Alur baru: Manager catat setoran → jurnal_id=null (PENDING) → Bendahara imputan di tab Imputan
    yang menulis jurnal Buku Besar + set jurnal_id. Permohonan anggota (pengajuan/pencairan) tidak
@@ -5546,7 +5587,7 @@ function pageTabunganImputan(){
   const total = pend.reduce((sum,s)=>sum+(Number(s.jumlah)||0),0);
   const row = (s) => {
     const r = tabunganRekeningRows().find(x => String(x.id) === String(s.rekening_id));
-    return '<tr><td>'+fmtTgl(s.tanggal)+'</td><td>'+escapeHtml(s.anggota_id)+'</td><td>'+(r?escapeHtml(_tgJenisLabel(r.jenis)):"-")+'</td><td>'+escapeHtml(s.metode||"-")+'</td><td class="num">'+fmtIDR(s.jumlah)+'</td><td style="font-size:12px;color:var(--muted)">'+escapeHtml(s.keterangan||"")+'</td><td><button class="btn btn-primary btn-sm" onclick="_tgImputanBendahara(\''+escapeHtml(s.id)+'\')">Imputan → Buku Besar</button></td></tr>';
+    return '<tr><td>'+fmtTgl(s.tanggal)+'</td><td>'+escapeHtml(s.anggota_id)+'</td><td>'+(r?escapeHtml(_tgJenisLabel(r.jenis)):"-")+'</td><td>'+escapeHtml(s.metode||"-")+'</td><td class="num">'+fmtIDR(s.jumlah)+'</td><td style="font-size:12px;color:var(--muted)">'+escapeHtml(s.keterangan||"")+'</td><td><button class="btn btn-primary btn-sm" onclick="_tgImputanBendahara(\''+escapeHtml(s.id)+'\')">Imputan → Buku Besar</button></td><td><button class="btn btn-del btn-sm" onclick="_tgHapusSetoran(\''+escapeHtml(s.id)+'\')">Hapus</button></td></tr>';
   };
   return `
   <section class="page active">
